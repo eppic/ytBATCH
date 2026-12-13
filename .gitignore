@@ -1,18 +1,17 @@
-temp
-test
-cfg
-dl
-exe
-ytBATCH-main
+# Local data, created when ytBATCH runs.
+# No trailing slash: exe can be a symlink (see dev/linux), which "exe/" would not match.
+/cfg
+/dl
+/exe
 
-*.zip
-*.mkv
-*.mp4
-*.mp3
-*.webm
-*.wav
-*.conf
-*.txt
+# Download history and queue
+/History.txt
+/QueueList.bat
 
-QueueList.bat
-update.info
+# Created by the updater, deleted again after the update
+/temp
+/ytBATCH-main
+/ytb_temp.zip
+/Updater.bat
+/update.info
+/updatecheck_temp.info
