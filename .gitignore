@@ -1,14 +1,11 @@
-# Local data, created when ytBATCH runs.
-# No trailing slash: exe can be a symlink (see dev/linux), which "exe/" would not match.
 /cfg
 /dl
 /exe
 
-# Download history and queue
 /History.txt
 /QueueList.bat
 
-# Created by the updater, deleted again after the update
+# Updater
 /temp
 /ytBATCH-main
 /ytb_temp.zip
