@@ -8,6 +8,10 @@ This also means I won't be working on ytBATCH any longer.
 
 __THIS REPO IS NOT ACTIVELY MAINTAINED__  
 
+## DEVELOPMENT ON LINUX
+
+To work on ytBATCH under Linux, run it with Wine: `dev/linux/ytbatch-wine.sh`. See [dev/linux/README.md](dev/linux/README.md).
+
 ## SCREENSHOTS
 
    - [Main Menu](https://raw.githubusercontent.com/eppic/ytBATCH-externals/main/image_295.png)
