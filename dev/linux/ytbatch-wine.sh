@@ -142,7 +142,8 @@ fi
 export WINEPATH
 WINEPATH=$(winepath -w "$tools")
 
-log "Starting ytBATCH (downloads go to the prefix's Downloads folder, normally ~/Downloads/ytBATCH)"
+# Clear setup output so it does not mix with the ytBATCH interface.
+[[ -t 1 ]] && printf '\033[H\033[2J\033[3J'
 cd "$repo"
 if ((window)); then
     exec wine wineconsole cmd /c ytBATCH.bat
