@@ -1,0 +1,52 @@
+package ui
+
+import (
+	"gioui.org/app"
+	"gioui.org/op"
+	"gioui.org/text"
+)
+
+// Run shows the main window and returns when it is closed.
+func Run(w *app.Window) error {
+	w.Option(
+		app.Title(windowTitle("Enter Link")),
+		app.Size(defaultWinWidth, defaultWinHeight),
+		app.MinSize(minWinWidth, minWinHeight),
+		app.Decorated(false),
+	)
+	u := New(w.Perform)
+
+	// Index the system fonts in the background, so the first frame only
+	// waits for the embedded font.
+	sys := make(chan *text.Shaper, 1)
+	go func() {
+		traceMark("system fonts: start")
+		sys <- NewSystemShaper()
+		traceMark("system fonts: ready")
+		w.Invalidate()
+	}()
+
+	var ops op.Ops
+	first := true
+	for {
+		switch e := w.Event().(type) {
+		case app.DestroyEvent:
+			return e.Err
+		case app.ConfigEvent:
+			u.SetMaximized(e.Config.Mode == app.Maximized)
+		case app.FrameEvent:
+			select {
+			case sh := <-sys:
+				u.SetShaper(sh)
+			default:
+			}
+			gtx := app.NewContext(&ops, e)
+			u.Layout(gtx)
+			e.Frame(gtx.Ops)
+			if first {
+				first = false
+				traceMark("first frame")
+			}
+		}
+	}
+}

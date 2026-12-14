@@ -12,3 +12,8 @@
 /Updater.bat
 /update.info
 /updatecheck_temp.info
+
+# Go build output
+/build
+/dist
+/cmd/ytbatch/*.syso
