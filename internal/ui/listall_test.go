@@ -216,6 +216,14 @@ func TestListAllCancel(t *testing.T) {
 	if h.u.listAll.state != listLoading || h.u.escLabel() != "cancel" {
 		t.Fatalf("state %v, Esc %q", h.u.listAll.state, h.u.escLabel())
 	}
+	// Enter waits for the list, also with an ID typed.
+	h.tap(key.NameReturn, 0)
+	h.u.listAll.field.SetText("137")
+	h.frame()
+	h.tap(key.NameReturn, 0)
+	if h.u.cur != scrListAll || h.u.listAll.notice != "" {
+		t.Fatalf("Enter while loading: on %q, notice %q", h.u.screenTitle(), h.u.listAll.notice)
+	}
 	h.tap(key.NameEscape, 0)
 	if h.u.cur != scrAction {
 		t.Fatalf("Esc went to %q", h.u.cur.title())

@@ -270,6 +270,10 @@ func (u *UI) updateListAll(gtx layout.Context) {
 		}
 		switch ke.Name {
 		case key.NameReturn, key.NameEnter:
+			// Enter only works once the list is there (user, 2026-12-14).
+			if l.state == listLoading {
+				continue
+			}
 			if ke.State == key.Press {
 				u.kb.press(&l.download, ke.Name, 0, gtx.Now)
 			} else {
@@ -646,13 +650,17 @@ func (u *UI) listFooter(gtx layout.Context) layout.Dimensions {
 			return label(gtx, u.shaper, textStyle{Size: 12, Color: colError}, l.notice)
 		}
 		st := textStyle{Size: 12, Color: colSecondary}
+		enter := textStyle{Size: 12, Color: colHeading}
+		if l.state == listLoading { // Enter waits for the list
+			st.Color, enter.Color = colMuted, colMuted
+		}
 		parts := []layout.Widget{}
 		if s := l.summary(); s != "" {
 			parts = append(parts, func(gtx layout.Context) layout.Dimensions { return label(gtx, u.shaper, st, s+" · ") })
 		}
 		parts = append(parts,
 			func(gtx layout.Context) layout.Dimensions {
-				return label(gtx, u.shaper, textStyle{Size: 12, Color: colHeading}, "Enter")
+				return label(gtx, u.shaper, enter, "Enter")
 			},
 			func(gtx layout.Context) layout.Dimensions { return label(gtx, u.shaper, st, " downloads") })
 		return u.hint(0, parts...)(gtx)
