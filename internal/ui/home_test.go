@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"context"
+	"sync/atomic"
+
 	"image"
 	"io"
 	"strings"
@@ -15,6 +18,8 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/unit"
+
+	"github.com/eppic/ytBATCH/internal/ytdlp"
 )
 
 // uiHarness runs the whole UI against a real input router.
@@ -27,6 +32,9 @@ type uiHarness struct {
 	actions []system.Action
 	opened  []string
 	size    image.Point // the window without the title bar's part; 880×600 if zero
+
+	listFetch func(ctx context.Context, link string, cookies bool) (ytdlp.Info, error)
+	fetches   atomic.Int32 // runs of yt-dlp
 }
 
 func newUIHarness(t *testing.T) *uiHarness {
@@ -37,6 +45,7 @@ func newUIHarness(t *testing.T) *uiHarness {
 	openFile = func(path, _ string) { h.opened = append(h.opened, path) }
 	openURL = func(url string) { h.opened = append(h.opened, url) }
 	t.Cleanup(func() { openFolder, openFile, openURL = oldFolder, oldFile, oldURL })
+	h.fakeFormats(t)
 	h.frame()
 	h.frame()
 	return h

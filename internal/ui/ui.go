@@ -22,6 +22,7 @@ import (
 type UI struct {
 	shaper    *text.Shaper
 	perform   func(system.Action)
+	wake      func() // asks for a new frame from another goroutine; nil headless
 	maximized bool
 	accent    color.NRGBA // hover and focus color, readable on black
 	isoEnter  bool        // draw the Enter cap in the ISO shape
@@ -44,6 +45,7 @@ type UI struct {
 	action   action
 	prefs    prefs
 	remember remember
+	listAll  listAll
 	stub     stub
 }
 

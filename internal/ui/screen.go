@@ -88,6 +88,8 @@ func (u *UI) show(s screenID) {
 		u.prefs.enter = true
 	case scrRemember:
 		u.remember.enter = true
+	case scrListAll:
+		u.listAll.enter = true
 	default:
 		u.stub.enter = true
 		u.stub.from = prev
@@ -108,6 +110,8 @@ func (u *UI) update(gtx layout.Context) {
 			u.updatePrefs(gtx)
 		case scrRemember:
 			u.updateRemember(gtx)
+		case scrListAll:
+			u.updateListAll(gtx)
 		default:
 			u.updateStub(gtx)
 		}
@@ -135,6 +139,8 @@ func (u *UI) backPress() *press {
 		return &u.prefs.back
 	case scrRemember:
 		return &u.remember.back
+	case scrListAll:
+		return &u.listAll.back
 	}
 	return &u.stub.back
 }
@@ -151,6 +157,8 @@ func (u *UI) focusGrid() (navGrid, event.Tag) {
 		return u.prefs.grid(), nil
 	case scrRemember:
 		return u.remember.grid(), nil
+	case scrListAll:
+		return nil, &u.listAll.field
 	}
 	return u.stub.grid(), nil
 }
@@ -165,6 +173,8 @@ func (u *UI) layoutScreen(gtx layout.Context) layout.Dimensions {
 		return u.layoutPrefs(gtx)
 	case scrRemember:
 		return u.layoutRemember(gtx)
+	case scrListAll:
+		return u.layoutListAll(gtx)
 	default:
 		return u.layoutStub(gtx)
 	}
@@ -214,7 +224,7 @@ func (u *UI) layoutStub(gtx layout.Context) layout.Dimensions {
 		{w: func(gtx layout.Context) layout.Dimensions {
 			return paragraph(gtx, u.shaper, textStyle{Size: 13, Color: colMuted}, s.noteFor(u.cur))
 		}},
-	}, &s.back)
+	}, nil, &s.back)
 }
 
 // screenHeading is the name of a screen at its top, e.g. "Preferences".

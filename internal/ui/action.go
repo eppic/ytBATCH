@@ -91,7 +91,7 @@ func (u *UI) updateAction(gtx layout.Context) {
 	}{
 		{&a.audio, download(scrDownloadAudio, scrAudioFormat)},
 		{&a.video, download(scrDownloadVideo, scrVideoFormat)},
-		{&a.list, func() { u.show(scrListAll) }},
+		{&a.list, func() { u.openListAll(a.link, a.cookiesOn) }},
 		{&a.format, func() { a.changeFormat = !a.changeFormat }},
 		{&a.playlist, func() { a.playlistOn = !a.playlistOn }},
 		{&a.subs, func() { a.subsOn = !a.subsOn }},
@@ -125,7 +125,7 @@ func (u *UI) layoutAction(gtx layout.Context) layout.Dimensions {
 			&a.audio, &a.video, &a.list, &a.format, &a.playlist, &a.subs, &a.cookies, &a.custom,
 		}},
 	}
-	return u.screenFrame(gtx, &a.scroll, &a.lastFocus, 8, 24, u.actionHeader, secs, &a.back)
+	return u.screenFrame(gtx, &a.scroll, &a.lastFocus, 8, 24, u.actionHeader, secs, nil, &a.back)
 }
 
 // actionHeader is the link and, if set, the custom options below it.

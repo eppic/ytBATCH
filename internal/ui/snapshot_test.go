@@ -18,6 +18,7 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/text"
 	"gioui.org/unit"
+	"gioui.org/widget"
 )
 
 // snapshot draws a component sheet headless. With UI_SNAPSHOT_DIR set it
@@ -259,4 +260,39 @@ func TestPrefsSheet(t *testing.T) {
 		}
 		u.Layout(gtx)
 	})
+}
+
+func TestSnapshotListAll(t *testing.T) {
+	info := testInfo(t)
+	list := func(state listState, pick string) *UI {
+		u := New(func(system.Action) {})
+		u.listAll = listAll{link: testLink, sel: -1, from: scrAction, field: widget.Editor{SingleLine: true}}
+		switch state {
+		case listReady:
+			u.listAll.setInfo(info)
+			for i, r := range u.listAll.rows {
+				if r.f.ID == pick {
+					u.listAll.pick(i)
+				}
+			}
+		case listFailed:
+			u.listAll.state, u.listAll.err = listFailed, "[youtube] dQw4w9WgXcQ: Video unavailable. This video is not available"
+		}
+		u.show(scrListAll)
+		return u
+	}
+	for _, c := range []struct {
+		name string
+		u    *UI
+		w, h int
+	}{
+		{"list-all", list(listReady, "137"), 880, 600},
+		{"list-all-small", list(listReady, "251"), 560, 520},
+		{"list-all-loading", list(listLoading, ""), 880, 600},
+		{"list-all-failed", list(listFailed, ""), 560, 520},
+	} {
+		snapshotFrames(t, c.name, c.w, c.h, 1, 3, func(gtx layout.Context, frame int) {
+			c.u.Layout(gtx)
+		})
+	}
 }

@@ -11,6 +11,7 @@ import (
 // Run shows the main window and returns when it is closed.
 func Run(w *app.Window) error {
 	u := New(w.Perform)
+	u.wake = w.Invalidate
 	u.UseSettings(config.Path())
 	minW, minH := u.MinSize()
 	w.Option(

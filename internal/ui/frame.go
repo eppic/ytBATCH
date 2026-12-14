@@ -44,6 +44,7 @@ type scroller struct {
 	// need is the height the whole screen needs without scrolling, from
 	// the last frame (for the minimum window size tests).
 	need int
+	view int // the height the sections get, from the last frame
 
 	bar      gesture.Drag
 	hover    gesture.Hover
@@ -58,11 +59,15 @@ func (s *scroller) show(y0, y1 int) {
 	s.want, s.reveal = [2]int{y0, y1}, true
 }
 
+// Space around a screen's footer, above and below it, with a line above.
+const footPad unit.Dp = 12
+
 // screenFrame lays out a screen: header at padTop, the sections below it,
 // and the key hints at the bottom, gap apart. The sections scroll between
-// the header and the hints when they do not fit. back is the screen's Go
-// Back, shown in the key hints (nil: none, e.g. on Home).
-func (u *UI) screenFrame(gtx layout.Context, s *scroller, last *event.Tag, padTop, gap unit.Dp, header layout.Widget, secs []section, back *press) layout.Dimensions {
+// the header and the hints when they do not fit. foot (or nil) stays above
+// the hints, below a line, e.g. CODE/ID on List All. back is the screen's
+// Go Back, shown in the key hints (nil: none, e.g. on Home).
+func (u *UI) screenFrame(gtx layout.Context, s *scroller, last *event.Tag, padTop, gap unit.Dp, header layout.Widget, secs []section, foot layout.Widget, back *press) layout.Dimensions {
 	size := gtx.Constraints.Max
 	padX := gtx.Dp(paddingX(gtx))
 	pt, pb, g := gtx.Dp(padTop), gtx.Dp(screenPadBottom), gtx.Dp(gap)
@@ -75,13 +80,23 @@ func (u *UI) screenFrame(gtx layout.Context, s *scroller, last *event.Tag, padTo
 	m = op.Record(gtx.Ops)
 	nd := u.menuHints(cgtx, back)
 	hintsCall := m.Stop()
+	var footCall op.CallOp
+	footH := 0 // the footer with its line and space
+	if foot != nil {
+		m = op.Record(gtx.Ops)
+		fd := foot(cgtx)
+		footCall = m.Stop()
+		footH = gtx.Dp(1) + 2*gtx.Dp(footPad) + fd.Size.Y
+	}
 	m = op.Record(gtx.Ops)
 	bodyH := u.stackSections(gtx, cgtx, s, last, padX, 0, gap, secs)
 	bodyCall := m.Stop()
 
 	top := pt + hd.Size.Y + g
-	view := max(size.Y-pb-nd.Size.Y-g-top, 0)
-	s.need = top + bodyH + g + nd.Size.Y + pb
+	hintsY := size.Y - pb - nd.Size.Y
+	view := max(hintsY-g-footH-top, 0)
+	s.view = view
+	s.need = top + bodyH + g + footH + nd.Size.Y + pb
 	bar := image.Rect(size.X-gtx.Dp(barHit), top, size.X, top+view)
 	s.update(gtx, view, bodyH, bar)
 	if u.mouseMoved && bodyH > view {
@@ -96,7 +111,12 @@ func (u *UI) screenFrame(gtx layout.Context, s *scroller, last *event.Tag, padTo
 		off.Pop()
 	}
 	place(headCall, padX, pt)
-	place(hintsCall, padX, size.Y-pb-nd.Size.Y)
+	place(hintsCall, padX, hintsY)
+	if foot != nil {
+		lineY := hintsY - footH
+		paint.FillShape(gtx.Ops, colTableLine, clip.Rect{Min: image.Pt(0, lineY), Max: image.Pt(size.X, lineY+gtx.Dp(1))}.Op())
+		place(footCall, padX, lineY+gtx.Dp(1)+gtx.Dp(footPad))
+	}
 	area := clip.Rect{Min: image.Pt(0, top), Max: image.Pt(size.X, top+view)}.Push(gtx.Ops)
 	place(bodyCall, 0, top-s.off)
 	area.Pop()

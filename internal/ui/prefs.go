@@ -189,7 +189,7 @@ func (u *UI) layoutPrefs(gtx layout.Context) layout.Dimensions {
 			p.stacked = stacked
 			return d
 		}, tags: colTags},
-	}, &p.back)
+	}, nil, &p.back)
 }
 
 func (u *UI) prefsLeft() []menuCol {

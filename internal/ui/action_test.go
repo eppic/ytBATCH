@@ -91,7 +91,7 @@ func TestActionOptionsPerLink(t *testing.T) {
 	if h.u.cur != scrListAll {
 		t.Fatalf("L opened %q", h.u.cur.title())
 	}
-	h.tap("B", 0)
+	h.tap(key.NameEscape, 0) // B types into CODE/ID there
 	if h.u.cur != scrAction || !h.u.action.playlistOn {
 		t.Fatalf("back from List All: screen %q, playlist %v", h.u.cur.title(), h.u.action.playlistOn)
 	}
@@ -173,7 +173,7 @@ func TestActionArrows(t *testing.T) {
 	if h.u.cur != scrListAll {
 		t.Fatalf("Enter on List All opened %q", h.u.cur.title())
 	}
-	h.tap("B", 0)
+	h.tap(key.NameEscape, 0)
 	if !h.focused(&a.list) {
 		t.Fatal("coming back did not restore the focus")
 	}

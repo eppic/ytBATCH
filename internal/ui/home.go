@@ -117,9 +117,12 @@ func (u *UI) updateHome(gtx layout.Context) {
 			// Back on Home the link is selected, as after a paste, so the
 			// next one replaces it (user, 2026-12-14).
 			f.editor.SetCaret(f.editor.Len(), 0)
-			if s == scrAction {
+			switch s {
+			case scrAction:
 				u.openAction(link)
-			} else {
+			case scrListAll:
+				u.openListAll(link, u.st.s.CookiesByDefault)
+			default:
 				u.show(s)
 			}
 		}
@@ -192,7 +195,7 @@ func (u *UI) layoutHome(gtx layout.Context) layout.Dimensions {
 		{w: u.homeLink, tags: []event.Tag{&h.field.editor, &h.field.clear, &h.field.paste, &h.action}},
 		{w: u.homeDownload, tags: []event.Tag{&h.audio, &h.video, &h.list}},
 		{w: u.homeMore, tags: []event.Tag{&h.prefs, &h.dir}},
-	}, nil)
+	}, nil, nil)
 }
 
 // layoutHeader draws the logo with the name and the version next to it.
@@ -393,6 +396,9 @@ func (u *UI) menuHints(gtx layout.Context, back *press) layout.Dimensions {
 
 // escLabel says what Esc does on the current screen.
 func (u *UI) escLabel() string {
+	if u.cur == scrListAll && u.listAll.state == listLoading {
+		return "cancel" // Esc stops yt-dlp
+	}
 	if u.cur == scrHome {
 		if u.home.field.editor.Text() != "" {
 			return "cancel"

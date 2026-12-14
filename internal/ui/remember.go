@@ -99,7 +99,7 @@ func (u *UI) layoutRemember(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Max.X = min(w, max(w/2, gtx.Dp(400)))
 			return u.menuGroups(gtx, []menuCol{col})
 		}, tags: []event.Tag{&r.zoom, &r.size, &r.pos}},
-	}, &r.back)
+	}, nil, &r.back)
 }
 
 // rememberText is the hint below "Remember Window and Zoom..." in

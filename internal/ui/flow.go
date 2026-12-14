@@ -64,6 +64,10 @@ type section struct {
 	w    layout.Widget
 	tags []event.Tag
 	gap  unit.Dp // space above it; 0 means the screen's gap
+
+	// reveal brings the section's focused row (see focusRow), or the whole
+	// section, into view now, e.g. for a row picked without the focus.
+	reveal bool
 }
 
 // stackSections lays out secs top to bottom with cgtx, starting at (x, y)
@@ -87,6 +91,13 @@ func (u *UI) stackSections(gtx, cgtx layout.Context, s *scroller, last *event.Ta
 		off := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
 		call.Add(gtx.Ops)
 		off.Pop()
+		if sec.reveal {
+			if r := u.focusRow; r.set {
+				s.show(y+r.y0, y+r.y1)
+			} else {
+				s.show(y, y+d.Size.Y)
+			}
+		}
 		for _, t := range sec.tags {
 			if gtx.Focused(t) && t != *last {
 				*last = t
