@@ -155,6 +155,8 @@ func TestHomeSheet(t *testing.T) {
 		{"home", 880, 600, 1},
 		{"home-150", 880, 600, 1.5},
 		{"home-small", 560, 420, 1},
+		{"home-narrow", 400, 320, 1},
+		{"home-tiny", 300, 240, 1},
 	} {
 		u := New(func(system.Action) {})
 		u.isoEnter = true
@@ -164,9 +166,13 @@ func TestHomeSheet(t *testing.T) {
 			case 0:
 				f.editor.SetText(testLink + "&list=PL8aB3")
 				f.editor.SetCaret(f.editor.Len(), 0)
-				f.setNotice("Link pasted from clipboard", gtx.Now.Add(-noticeFlash))
+				f.setNotice("Link pasted from clipboard", false, gtx.Now.Add(-noticeFlash))
+				if tt.w < 880 {
+					f.editor.SetText("youtube watch dQw4w9WgXcQ")
+					f.setNotice(invalidSayings[12], true, gtx.Now.Add(-errorFlash))
+				}
 			case 1:
-				if tt.scale == 1 {
+				if tt.name == "home" || tt.name == "home-small" {
 					gtx.Execute(key.FocusCmd{Tag: &u.home.video})
 				}
 			}

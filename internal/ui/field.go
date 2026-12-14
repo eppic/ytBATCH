@@ -4,9 +4,9 @@ import (
 	"image"
 	"image/color"
 	"io"
-	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"gioui.org/font"
 	"gioui.org/gesture"
@@ -49,6 +49,7 @@ const (
 
 const (
 	noticeFlash = 1800 * time.Millisecond // yellow, then fading to gray
+	errorFlash  = 400 * time.Millisecond  // white, then red
 	maxPaste    = 64 << 10
 )
 
@@ -62,7 +63,8 @@ type linkField struct {
 	clipTag bool // tag for clipboard reads
 	mode    pasteMode
 
-	notice     string // "Link pasted…", shown until the text is edited
+	notice     string // "Link pasted…" or "Invalid link.", shown until the text is edited
+	noticeErr  bool   // the notice is an error
 	noticeText string // the text the notice belongs to
 	noticeAt   time.Time
 }
@@ -119,6 +121,24 @@ func (f *linkField) update(gtx layout.Context, kb *keyboard) {
 			f.requestPaste(gtx, pasteInsert)
 		}
 	}
+	// Ctrl+Backspace and Ctrl+Delete delete a word. Gio's editor skips
+	// them on Windows and Linux (it treats Ctrl as the shortcut key first).
+	for {
+		e, ok := gtx.Event(
+			key.Filter{Focus: &f.editor, Name: key.NameDeleteBackward, Required: key.ModShortcutAlt, Optional: key.ModShift},
+			key.Filter{Focus: &f.editor, Name: key.NameDeleteForward, Required: key.ModShortcutAlt, Optional: key.ModShift},
+		)
+		if !ok {
+			break
+		}
+		if ke, ok := e.(key.Event); ok && ke.State == key.Press {
+			if ke.Name == key.NameDeleteBackward {
+				f.deleteWord(-1)
+			} else {
+				f.deleteWord(1)
+			}
+		}
+	}
 	// Ctrl+V is handled here instead of by the editor, so the text can be
 	// selected after the paste.
 	for {
@@ -160,16 +180,16 @@ func (f *linkField) apply(gtx layout.Context, s string) {
 	switch mode {
 	case pasteAuto:
 		// Never overwrite what is already there.
-		if f.hasText() || !isLink(s) {
+		if f.hasText() || !isPastedLink(s) {
 			return
 		}
-		f.editor.SetText(s)
-		f.setNotice("Link pasted from clipboard", gtx.Now)
+		f.editor.SetText(cleanLink(s))
+		f.setNotice("Link pasted from clipboard", false, gtx.Now)
 	case pasteButton:
 		f.editor.SetText(s)
 		f.notice = ""
 		if isLink(s) {
-			f.setNotice("Link pasted", gtx.Now)
+			f.setNotice("Link pasted", false, gtx.Now)
 		}
 		f.focus(gtx)
 	case pasteInsert:
@@ -181,19 +201,79 @@ func (f *linkField) apply(gtx layout.Context, s string) {
 	f.editor.SetCaret(f.editor.Len(), 0)
 }
 
-func (f *linkField) setNotice(s string, now time.Time) {
-	f.notice, f.noticeText, f.noticeAt = s, f.editor.Text(), now
+func (f *linkField) setNotice(s string, isErr bool, now time.Time) {
+	f.notice, f.noticeErr, f.noticeText, f.noticeAt = s, isErr, f.editor.Text(), now
 }
 
-// noticeShown reports whether the paste notice is visible: until the text
-// is edited.
+// deleteWord deletes from the caret to the start (dir < 0) or end of the
+// word, like Ctrl+Backspace in Windows text boxes. Letters and digits form
+// words; other characters, e.g. the "/" and "?" in a link, form their own.
+func (f *linkField) deleteWord(dir int) {
+	start, end := f.editor.Selection()
+	if start == end {
+		r := []rune(f.editor.Text())
+		if dir < 0 {
+			end = wordStart(r, start)
+		} else {
+			end = wordEnd(r, start)
+		}
+		if end == start {
+			return
+		}
+		f.editor.SetCaret(start, end)
+	}
+	f.editor.Delete(1) // a selection counts as one
+}
+
+func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' }
+
+// wordStart skips spaces backwards, then one run of word or other
+// characters.
+func wordStart(r []rune, i int) int {
+	for i > 0 && unicode.IsSpace(r[i-1]) {
+		i--
+	}
+	if i > 0 {
+		w := isWordRune(r[i-1])
+		for i > 0 && !unicode.IsSpace(r[i-1]) && isWordRune(r[i-1]) == w {
+			i--
+		}
+	}
+	return i
+}
+
+// wordEnd skips one run of word or other characters, then the spaces after
+// it.
+func wordEnd(r []rune, i int) int {
+	if i < len(r) && !unicode.IsSpace(r[i]) {
+		w := isWordRune(r[i])
+		for i < len(r) && !unicode.IsSpace(r[i]) && isWordRune(r[i]) == w {
+			i++
+		}
+	}
+	for i < len(r) && unicode.IsSpace(r[i]) {
+		i++
+	}
+	return i
+}
+
+// noticeShown reports whether the notice is visible: until the text is
+// edited.
 func (f *linkField) noticeShown() bool {
 	return f.notice != "" && f.hasText() && f.editor.Text() == f.noticeText
 }
 
 // noticeColor is yellow for the first 30 % of the flash, then fades to gray
-// (ease-out). animating is true while it still changes.
+// (ease-out). An error starts white and turns red, so a new message stands
+// out even in the same place. animating is true while it still changes.
 func (f *linkField) noticeColor(now time.Time) (c color.NRGBA, animating bool) {
+	if f.noticeErr {
+		t := float32(now.Sub(f.noticeAt)) / float32(errorFlash)
+		if t >= 1 {
+			return colError, false
+		}
+		return mixColor(colHeading, colError, 1-(1-t)*(1-t)), true
+	}
 	t := float32(now.Sub(f.noticeAt)) / float32(noticeFlash)
 	switch {
 	case t <= 0.3:
@@ -209,15 +289,6 @@ func (f *linkField) noticeColor(now time.Time) (c color.NRGBA, animating bool) {
 func mixColor(a, b color.NRGBA, t float32) color.NRGBA {
 	m := func(x, y uint8) uint8 { return uint8(float32(x) + (float32(y)-float32(x))*t + 0.5) }
 	return color.NRGBA{R: m(a.R, b.R), G: m(a.G, b.G), B: m(a.B, b.B), A: m(a.A, b.A)}
-}
-
-// isLink reports whether s looks like a web link (http or https, one word).
-func isLink(s string) bool {
-	if strings.ContainsAny(s, " \t") {
-		return false
-	}
-	u, err := url.Parse(s)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
 // layout draws the field: 48 high, the text on the left, the clear and

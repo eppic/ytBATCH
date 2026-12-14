@@ -30,6 +30,7 @@ type home struct {
 
 	enter     bool // just shown: give the field the focus
 	autoPaste bool // the window got the focus: paste a link from the clipboard
+	invalid   invalidInput
 	lastFocus event.Tag
 	scroll    scroller
 }
@@ -60,11 +61,19 @@ func (u *UI) updateHome(gtx layout.Context) {
 			binding{key: "V", alt: true, p: &h.video},
 			binding{key: "L", alt: true, p: &h.list})
 	}
-	u.kb.hotkeys(gtx, bindings) // Esc only cancels a held key here
+	// Esc empties the field; on an empty field it exits.
+	if u.kb.hotkeys(gtx, bindings) {
+		if f.editor.Text() != "" {
+			f.editor.SetText("")
+			f.focus(gtx)
+		} else {
+			u.perform(system.ActionClose)
+		}
+	}
 
 	// Enter in the field runs what the text says, as in 2.9.3: P, D and X
-	// are commands, anything else is a link for the action menu. The
-	// target's cap sinks while Enter is down.
+	// are commands, anything else goes to the action menu if it is a link.
+	// The target's cap sinks while Enter is down.
 	for {
 		e, ok := gtx.Event(
 			key.Filter{Focus: &f.editor, Name: key.NameReturn, Optional: key.ModShift},
@@ -90,21 +99,39 @@ func (u *UI) updateHome(gtx layout.Context) {
 	navigate(gtx, h.grid(has), !gtx.Focused(&f.editor))
 	f.update(gtx, &u.kb)
 
+	// The rows below the field need a link; for other text they say why
+	// not.
+	withLink := func(s screenID) func() {
+		return func() {
+			link := cleanLink(f.text())
+			if !isLink(link) {
+				f.setNotice(h.invalid.message(link), true, gtx.Now)
+				f.focus(gtx)
+				return
+			}
+			h.invalid.reset()
+			if link != f.editor.Text() {
+				f.editor.SetText(link)
+			}
+			u.show(s)
+		}
+	}
 	var run func()
+	var ran *press
 	for _, a := range []struct {
 		p  *press
 		do func()
 	}{
-		{&h.action, func() { u.show(scrAction) }},
-		{&h.audio, func() { u.show(scrDownloadAudio) }},
-		{&h.video, func() { u.show(scrDownloadVideo) }},
-		{&h.list, func() { u.show(scrListAll) }},
+		{&h.action, withLink(scrAction)},
+		{&h.audio, withLink(scrDownloadAudio)},
+		{&h.video, withLink(scrDownloadVideo)},
+		{&h.list, withLink(scrListAll)},
 		{&h.prefs, func() { u.show(scrPreferences) }},
 		{&h.dir, func() { openFolder(downloadDir()) }},
 		{&h.exit, func() { u.perform(system.ActionClose) }},
 	} {
 		if a.p.update(gtx, &u.kb) {
-			run = a.do
+			run, ran = a.do, a.p
 		}
 	}
 	// Text typed while a row has the focus goes into the field.
@@ -115,8 +142,9 @@ func (u *UI) updateHome(gtx layout.Context) {
 		f.focus(gtx)
 	}
 	if run != nil {
-		if t := h.enterTarget(); t != nil && t != &h.action {
-			f.editor.SetText("") // a command is used up; a link stays
+		if t := h.enterTarget(); t == ran && t != &h.action {
+			f.editor.SetText("") // a typed command is used up; a link stays
+			h.invalid.reset()
 		}
 		run()
 	}
@@ -153,7 +181,7 @@ func (h *home) grid(has bool) navGrid {
 func (u *UI) layoutHome(gtx layout.Context) layout.Dimensions {
 	h := &u.home
 	return h.scroll.layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		padX, padTop, padBottom := gtx.Dp(contentPaddingX), gtx.Dp(4), gtx.Dp(16)
+		padX, padTop, padBottom := gtx.Dp(paddingX(gtx)), gtx.Dp(4), gtx.Dp(16)
 		gap := gtx.Dp(20)
 		cgtx := gtx
 		cgtx.Constraints = layout.Constraints{Max: image.Pt(max(gtx.Constraints.Max.X-2*padX, 0), 1<<24)}
@@ -244,32 +272,56 @@ func (u *UI) homeLink(gtx layout.Context) layout.Dimensions {
 
 func (u *UI) homeLinkLabel(gtx layout.Context) layout.Dimensions {
 	f := &u.home.field
-	gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, gtx.Dp(20))
-	children := []layout.FlexChild{
+	width := gtx.Constraints.Max.X
+	cgtx := gtx
+	cgtx.Constraints.Min = image.Point{}
+
+	m := op.Record(gtx.Ops)
+	ld := label(cgtx, u.shaper, textStyle{Size: 13, Color: colSecondary, Tracking: 1}, "LINK/COMMAND:")
+	lcall := m.Stop()
+	lineH := max(ld.Size.Y, gtx.Dp(20))
+	place := func(call op.CallOp, x, y int) {
+		off := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
+		call.Add(gtx.Ops)
+		off.Pop()
+	}
+	if !f.noticeShown() {
+		place(lcall, 0, (lineH-ld.Size.Y)/2)
+		return layout.Dimensions{Size: image.Pt(width, lineH)}
+	}
+
+	c, animating := f.noticeColor(gtx.Now)
+	if animating {
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	ic := iconCheck
+	if f.noticeErr {
+		ic = iconCross
+	}
+	m = op.Record(gtx.Ops)
+	nd := layout.Flex{Alignment: layout.Middle}.Layout(cgtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return label(gtx, u.shaper, textStyle{Size: 13, Color: colSecondary, Tracking: 1}, "LINK/COMMAND:")
+			return drawIcon(gtx, ic, 12, 12, 1.6, c)
 		}),
+		layout.Rigid(layout.Spacer{Width: 6}.Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return label(gtx, u.shaper, textStyle{Size: 12, Color: c}, f.notice)
+		}),
+	)
+	ncall := m.Stop()
+
+	// The notice sits on the right of the label, or below it if the window
+	// is too narrow.
+	if ld.Size.X+gtx.Dp(12)+nd.Size.X <= width {
+		h := max(lineH, nd.Size.Y)
+		place(lcall, 0, (h-ld.Size.Y)/2)
+		place(ncall, width-nd.Size.X, (h-nd.Size.Y)/2)
+		return layout.Dimensions{Size: image.Pt(width, h)}
 	}
-	if f.noticeShown() {
-		c, animating := f.noticeColor(gtx.Now)
-		if animating {
-			gtx.Execute(op.InvalidateCmd{})
-		}
-		children = append(children,
-			layout.Rigid(layout.Spacer{Width: 12}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return drawIcon(gtx, iconCheck, 12, 12, 1.6, c)
-					}),
-					layout.Rigid(layout.Spacer{Width: 6}.Layout),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return label(gtx, u.shaper, textStyle{Size: 12, Color: c}, f.notice)
-					}),
-				)
-			}))
-	}
-	return layout.Flex{Alignment: layout.Middle, Spacing: layout.SpaceBetween}.Layout(gtx, children...)
+	place(lcall, 0, (lineH-ld.Size.Y)/2)
+	y := lineH + gtx.Dp(4)
+	place(ncall, 0, y)
+	return layout.Dimensions{Size: image.Pt(width, y+nd.Size.Y)}
 }
 
 // homeDownload is the DOWNLOAD NOW column. It takes the left half; the
@@ -277,7 +329,9 @@ func (u *UI) homeLinkLabel(gtx layout.Context) layout.Dimensions {
 func (u *UI) homeDownload(gtx layout.Context) layout.Dimensions {
 	h := &u.home
 	dimmed := !h.field.hasText()
-	gtx.Constraints.Max.X = (gtx.Constraints.Max.X - gtx.Dp(32)) / 2
+	// The left half; the full width if half is too narrow for the rows.
+	half := (gtx.Constraints.Max.X - gtx.Dp(32)) / 2
+	gtx.Constraints.Max.X = min(max(half, gtx.Dp(240)), gtx.Constraints.Max.X)
 	row := func(p *press, k, name, format string) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return u.rowOutdent(gtx, p, rowStyle{

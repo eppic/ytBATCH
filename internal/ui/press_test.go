@@ -89,6 +89,8 @@ func TestEscCancelsHeldKey(t *testing.T) {
 	h := newHarness(binding{key: "A"})
 	h.key("A", 0, key.Press)
 	h.key(key.NameEscape, 0, key.Press)
+	h.key(key.NameEscape, 0, key.Press) // key repeat
+	h.key(key.NameEscape, 0, key.Release)
 	if h.back {
 		t.Fatal("Esc while a key is held must not go back")
 	}
@@ -97,8 +99,28 @@ func TestEscCancelsHeldKey(t *testing.T) {
 		t.Fatal("action ran although Esc cancelled it")
 	}
 	h.key(key.NameEscape, 0, key.Press)
+	if h.back {
+		t.Fatal("Esc must act on release")
+	}
+	h.key(key.NameEscape, 0, key.Press) // key repeat
+	h.key(key.NameEscape, 0, key.Release)
 	if !h.back {
 		t.Fatal("Esc without a held key must go back")
+	}
+}
+
+// Alt+A: Esc cancels while Alt is still down.
+func TestAltEscCancels(t *testing.T) {
+	h := newHarness(binding{key: "A", alt: true})
+	h.key("A", key.ModAlt, key.Press)
+	h.key(key.NameEscape, key.ModAlt, key.Press)
+	h.key(key.NameEscape, key.ModAlt, key.Release)
+	if h.back {
+		t.Fatal("Esc while Alt+A is held must not go back")
+	}
+	h.key("A", key.ModAlt, key.Release)
+	if h.fired {
+		t.Fatal("action ran although Esc cancelled it")
 	}
 }
 

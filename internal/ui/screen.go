@@ -4,6 +4,7 @@ import (
 	"gioui.org/font"
 	"gioui.org/io/key"
 	"gioui.org/layout"
+	"gioui.org/unit"
 )
 
 // screenID names a screen of the app.
@@ -39,7 +40,7 @@ func (s screenID) title() string {
 // show switches to screen s.
 func (u *UI) show(s screenID) {
 	u.cur = s
-	u.kb = keyboard{}
+	u.kb.reset()
 	switch s {
 	case scrHome:
 		u.home.enter = true
@@ -74,6 +75,16 @@ func (u *UI) layoutScreen(gtx layout.Context) layout.Dimensions {
 	}
 }
 
+// paddingX is the space left and right of a screen's content. Windows
+// keeps the window at its minimum size or larger; some Linux window
+// managers (and Wine on them) do not, so narrow windows get less.
+func paddingX(gtx layout.Context) unit.Dp {
+	if gtx.Constraints.Max.X < gtx.Dp(narrowWidth) {
+		return narrowPaddingX
+	}
+	return contentPaddingX
+}
+
 // stub stands in for the screens that later steps build.
 type stub struct {
 	back  press
@@ -97,7 +108,8 @@ func (u *UI) updateStub(gtx layout.Context) {
 
 func (u *UI) layoutStub(gtx layout.Context) layout.Dimensions {
 	s := &u.stub
-	return layout.Inset{Top: 4, Left: contentPaddingX, Right: contentPaddingX, Bottom: 16}.Layout(gtx,
+	padX := paddingX(gtx)
+	return layout.Inset{Top: 4, Left: padX, Right: padX, Bottom: 16}.Layout(gtx,
 		func(gtx layout.Context) layout.Dimensions {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {

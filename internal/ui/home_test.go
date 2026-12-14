@@ -291,3 +291,183 @@ func TestHomeArrowsAndTyping(t *testing.T) {
 		t.Fatalf("typing on a row: text %q, field focused %v", h.text(), h.focused(&hm.field.editor))
 	}
 }
+
+func TestHomeEscClearsThenExits(t *testing.T) {
+	h := newUIHarness(t)
+	h.setText(testLink)
+	h.queue(key.Event{Name: key.NameEscape, State: key.Press})
+	if h.text() != testLink {
+		t.Fatal("Esc acted on key down")
+	}
+	h.queue(key.Event{Name: key.NameEscape, State: key.Release})
+	if h.text() != "" || len(h.actions) != 0 {
+		t.Fatalf("first Esc: text %q, actions %v; want an empty field and no exit", h.text(), h.actions)
+	}
+	if !h.focused(&h.u.home.field.editor) {
+		t.Fatal("the field lost the focus")
+	}
+	h.tap(key.NameEscape, 0)
+	if len(h.actions) != 1 || h.actions[0] != system.ActionClose {
+		t.Fatalf("Esc on an empty field: actions %v, want close", h.actions)
+	}
+}
+
+// Esc cancels a held Enter without emptying the field.
+func TestHomeEscCancelsEnterKeepsText(t *testing.T) {
+	h := newUIHarness(t)
+	h.setText(testLink)
+	h.queue(key.Event{Name: key.NameReturn, State: key.Press})
+	h.queue(key.Event{Name: key.NameEscape, State: key.Press})
+	h.queue(key.Event{Name: key.NameEscape, State: key.Release})
+	h.queue(key.Event{Name: key.NameReturn, State: key.Release})
+	if h.u.cur != scrHome || h.text() != testLink {
+		t.Fatalf("screen %q, text %q", h.u.cur.title(), h.text())
+	}
+}
+
+func TestHomeInvalidLink(t *testing.T) {
+	old := pickSaying
+	pickSaying = func(int) int { return 0 }
+	t.Cleanup(func() { pickSaying = old })
+
+	h := newUIHarness(t)
+	f := &h.u.home.field
+	h.setText("hello there")
+	h.tap(key.NameReturn, 0)
+	if h.u.cur != scrHome {
+		t.Fatal("Enter with text that is no link left Home")
+	}
+	if !f.noticeShown() || !f.noticeErr || f.notice != msgInvalidLink {
+		t.Fatalf("first failure: notice %q err=%v shown=%v", f.notice, f.noticeErr, f.noticeShown())
+	}
+	// Again: the sayings, never the same one twice in a row.
+	h.tap(key.NameReturn, 0)
+	if f.notice != invalidSayings[0] {
+		t.Fatalf("second failure: %q", f.notice)
+	}
+	h.tap("A", key.ModAlt)
+	if h.u.cur != scrHome || f.notice != invalidSayings[1] {
+		t.Fatalf("Alt+A: screen %q, notice %q", h.u.cur.title(), f.notice)
+	}
+	// A command letter is no link for Alt+A either, and stays.
+	h.setText("p")
+	h.tap("A", key.ModAlt)
+	if h.u.cur != scrHome || h.text() != "p" || !f.noticeShown() {
+		t.Fatalf("Alt+A on %q: screen %q, text %q, notice %q", "p", h.u.cur.title(), h.text(), f.notice)
+	}
+	// Editing hides it.
+	h.setText("hello there!")
+	if f.noticeShown() {
+		t.Fatal("the message is still shown after editing")
+	}
+	h.setText("URL")
+	h.tap(key.NameReturn, 0)
+	if f.notice != msgNeedLink {
+		t.Fatalf("typing URL: %q", f.notice)
+	}
+
+	// A link works and ends the series.
+	h.setText(testLink)
+	h.tap(key.NameReturn, 0)
+	if h.u.cur != scrAction {
+		t.Fatal("a link did not open the action menu")
+	}
+	h.tap(key.NameEscape, 0)
+	h.setText("nope")
+	h.tap(key.NameReturn, 0)
+	if f.notice != msgInvalidLink {
+		t.Fatalf("after a link worked: %q, want the plain message again", f.notice)
+	}
+}
+
+func TestHomeLinkWithoutScheme(t *testing.T) {
+	for _, in := range []string{"www.youtube.com/watch?v=dQw4w9WgXcQ", `"https://youtu.be/dQw4w9WgXcQ"`} {
+		h := newUIHarness(t)
+		h.setText(in)
+		h.tap(key.NameReturn, 0)
+		if h.u.cur != scrAction {
+			t.Fatalf("%s: not accepted", in)
+		}
+		if strings.ContainsAny(h.text(), `"`) {
+			t.Fatalf("%s: quotes not removed: %q", in, h.text())
+		}
+	}
+
+	// The clipboard: links without a scheme too, but not any word with a
+	// dot in it.
+	for _, tt := range []struct {
+		clip string
+		want bool
+	}{
+		{"www.youtube.com/watch?v=dQw4w9WgXcQ", true},
+		{"youtube.com/watch?v=dQw4w9WgXcQ", true},
+		{"notes.txt", false},
+		{"ftp://example.com/file", false},
+	} {
+		h := newUIHarness(t)
+		h.u.SetFocused(true)
+		h.frame()
+		h.clipboard(tt.clip)
+		if got := h.text() != ""; got != tt.want {
+			t.Errorf("auto-paste %q = %v, want %v", tt.clip, got, tt.want)
+		}
+	}
+}
+
+func TestHomeCtrlBackspace(t *testing.T) {
+	h := newUIHarness(t)
+	f := &h.u.home.field
+	steps := []struct {
+		name key.Name
+		want string
+	}{
+		{key.NameDeleteBackward, "https://youtu.be/watch?v="},
+		{key.NameDeleteBackward, "https://youtu.be/watch?v"},
+		{key.NameDeleteBackward, "https://youtu.be/watch?"},
+		{key.NameDeleteBackward, "https://youtu.be/watch"},
+	}
+	h.setText("https://youtu.be/watch?v=abc")
+	f.editor.SetCaret(f.editor.Len(), f.editor.Len())
+	for _, s := range steps {
+		h.tap(s.name, key.ModCtrl)
+		if h.text() != s.want {
+			t.Fatalf("got %q, want %q", h.text(), s.want)
+		}
+	}
+
+	h.setText("hello  world foo")
+	f.editor.SetCaret(f.editor.Len(), f.editor.Len())
+	h.tap(key.NameDeleteBackward, key.ModCtrl)
+	h.tap(key.NameDeleteBackward, key.ModCtrl)
+	if h.text() != "hello  " {
+		t.Fatalf("Ctrl+Backspace over spaces: %q", h.text())
+	}
+	f.editor.SetCaret(0, 0)
+	h.tap(key.NameDeleteForward, key.ModCtrl)
+	if h.text() != "" {
+		t.Fatalf("Ctrl+Delete: %q", h.text())
+	}
+
+	// A selection is deleted as a whole; Ctrl+Z brings it back.
+	h.setText(testLink)
+	f.editor.SetCaret(f.editor.Len(), 0)
+	h.tap(key.NameDeleteBackward, key.ModCtrl)
+	if h.text() != "" {
+		t.Fatalf("Ctrl+Backspace on a selection: %q", h.text())
+	}
+	h.tap("Z", key.ModCtrl)
+	if h.text() != testLink {
+		t.Fatalf("Ctrl+Z after Ctrl+Backspace: %q", h.text())
+	}
+}
+
+func TestHomeFocusLossDropsHeldKey(t *testing.T) {
+	h := newUIHarness(t)
+	h.setText(testLink)
+	h.queue(key.Event{Name: "V", Modifiers: key.ModAlt, State: key.Press})
+	h.u.SetFocused(false)
+	h.queue(key.Event{Name: "V", Modifiers: key.ModAlt, State: key.Release})
+	if h.u.cur != scrHome {
+		t.Fatal("a key released while the window was not focused ran its action")
+	}
+}

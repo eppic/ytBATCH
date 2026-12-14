@@ -13,6 +13,7 @@ var (
 	colHeading    = rgb(0xFFFFFF)
 	colMuted      = rgb(0x8A8A8A)
 	colSecondary  = rgb(0xA8A8A8)
+	colError      = rgb(0xFF6B63) // e.g. "Invalid link.", the cancel confirmation
 
 	colWinIcon        = rgb(0xBDBDBD)
 	colWinIconHover   = rgb(0xFFFFFF)
@@ -26,6 +27,8 @@ const (
 	winButtonWidth   unit.Dp = 46
 	winIconSize      unit.Dp = 10
 	contentPaddingX  unit.Dp = 40
+	narrowPaddingX   unit.Dp = 20  // below narrowWidth, e.g. on tiling window managers
+	narrowWidth      unit.Dp = 480 // window width below the minimum size
 	logoSizeHome     unit.Dp = 56
 	defaultWinWidth  unit.Dp = 880
 	defaultWinHeight unit.Dp = 600

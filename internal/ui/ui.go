@@ -58,9 +58,13 @@ func (u *UI) SetMaximized(m bool) { u.maximized = m }
 
 // SetFocused tells the UI whether the window has the focus. When it gets
 // the focus, Home pastes a link from the clipboard into an empty field.
+// When it loses it, a held key is dropped: its release goes elsewhere.
 func (u *UI) SetFocused(f bool) {
 	if f && !u.focused {
 		u.home.autoPaste = true
+	}
+	if !f {
+		u.kb.reset()
 	}
 	u.focused = f
 }

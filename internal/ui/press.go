@@ -96,6 +96,8 @@ type keyboard struct {
 	since   time.Time
 	done    bool   // the hold action already ran
 	typed   string // text typed while an element had the focus
+	esc     bool   // Esc went down while no key was held: its release means "Go Back"
+	escDown bool   // Esc is down; further presses are key repeats
 }
 
 // press starts holding p. Key repeats and a second key while one is held
@@ -104,6 +106,7 @@ func (k *keyboard) press(p *press, name key.Name, hold time.Duration, now time.T
 	if k.held != nil {
 		return
 	}
+	k.esc = false
 	k.held, k.heldKey, k.holdFor, k.since, k.done = p, name, hold, now, false
 }
 
@@ -128,6 +131,10 @@ func (k *keyboard) cancel() bool {
 	k.held = nil
 	return true
 }
+
+// reset forgets all keys, e.g. when the window loses the focus: their
+// release would go to another window.
+func (k *keyboard) reset() { *k = keyboard{} }
 
 // tick runs a hold action once its time is up, and keeps frames coming
 // while a hold is in progress.
@@ -163,9 +170,11 @@ type binding struct {
 }
 
 // hotkeys reads the screen's hotkeys and Esc. It reports whether Esc was
-// pressed while no key was held, which means "Go Back".
+// pressed and released while no key was held, which means "Go Back". Like
+// every key it acts on release, so holding it down does not repeat.
 func (k *keyboard) hotkeys(gtx layout.Context, bindings []binding) (back bool) {
-	filters := []event.Filter{key.Filter{Name: key.NameEscape, Optional: key.ModShift}}
+	// Esc also cancels while Alt is still down from Alt+A.
+	filters := []event.Filter{key.Filter{Name: key.NameEscape, Optional: key.ModShift | key.ModAlt | key.ModCtrl}}
 	for _, b := range bindings {
 		// Ctrl is not optional, so AltGr (Ctrl+Alt) never matches: it types
 		// characters on many layouts.
@@ -182,8 +191,15 @@ func (k *keyboard) hotkeys(gtx layout.Context, bindings []binding) (back bool) {
 		}
 		switch {
 		case ke.Name == key.NameEscape:
-			if ke.State == key.Press && !k.cancel() {
-				back = true
+			switch {
+			case ke.State == key.Release:
+				back = back || k.esc
+				k.esc, k.escDown = false, false
+			case k.escDown: // key repeat
+			case k.cancel():
+				k.escDown = true
+			default:
+				k.esc, k.escDown = true, true
 			}
 		case ke.State == key.Press:
 			alt := ke.Modifiers.Contain(key.ModAlt)
