@@ -124,7 +124,7 @@ func TestRowSheet(t *testing.T) {
 		for _, p := range []*press{&enter, &audio, &video, &list, &format, &playlist, &prefs} {
 			p.update(gtx, &u.kb)
 		}
-		u.kb.held = &prefs // shows the held-down state
+		u.kb.held = []heldKey{{p: &prefs, name: "P"}} // shows the held-down state
 		row := func(p *press, st rowStyle) layout.Widget {
 			return func(gtx layout.Context) layout.Dimensions { return u.row(gtx, p, st) }
 		}

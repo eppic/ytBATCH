@@ -4,8 +4,12 @@ package ui
 import (
 	"image/color"
 
+	"gioui.org/f32"
+	"gioui.org/io/event"
+	"gioui.org/io/pointer"
 	"gioui.org/io/system"
 	"gioui.org/layout"
+	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/text"
 	"gioui.org/unit"
@@ -24,6 +28,11 @@ type UI struct {
 	kb        keyboard
 	focused   bool // the window has the focus
 	zoom      zoom
+
+	mouseTag   bool      // tag for watching the mouse over the whole window
+	mousePos   f32.Point // where the mouse was last seen
+	mouseKnown bool      // mousePos is set
+	mouseMoved bool      // the mouse moved in this frame
 
 	title titleBar
 	logo  *logo
@@ -82,6 +91,11 @@ func (u *UI) MinSize() (w, h unit.Dp) { return u.zoom.minSize() }
 // Layout handles the input and draws one frame. The zoom applies to the
 // screen, not to the title bar.
 func (u *UI) Layout(gtx layout.Context) layout.Dimensions {
+	u.watchMouse(gtx)
+	// The window-wide area is the parent of all others, so it sees every
+	// mouse move.
+	defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()
+	event.Op(gtx.Ops, &u.mouseTag)
 	u.zoom.update(gtx)
 	u.update(u.zoom.apply(gtx))
 	paint.Fill(gtx.Ops, colBackground)
@@ -99,6 +113,29 @@ func (u *UI) Layout(gtx layout.Context) layout.Dimensions {
 	)
 	u.zoom.layoutBox(gtx, u.shaper)
 	return d
+}
+
+// watchMouse notes whether the mouse really moved (or clicked) since the
+// last frame. Until it does after a key or a screen switch, rows under it
+// are not highlighted: it may just rest where the new screen put a row.
+// Moves to the same place, which systems send at times, do not count.
+func (u *UI) watchMouse(gtx layout.Context) {
+	u.mouseMoved = false
+	for {
+		e, ok := gtx.Event(pointer.Filter{Target: &u.mouseTag, Kinds: pointer.Move | pointer.Drag | pointer.Press})
+		if !ok {
+			break
+		}
+		pe, ok := e.(pointer.Event)
+		if !ok {
+			continue
+		}
+		if pe.Kind == pointer.Press || !u.mouseKnown || pe.Position != u.mousePos {
+			u.mouseMoved = true
+			u.kb.mouse = true
+		}
+		u.mousePos, u.mouseKnown = pe.Position, true
+	}
 }
 
 // windowTitle is the OS window title, shown in the taskbar.

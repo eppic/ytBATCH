@@ -80,52 +80,67 @@ func (p *press) add(gtx layout.Context, size image.Point) {
 
 // down reports whether the element's cap is pressed down right now.
 func (p *press) down(kb *keyboard) bool {
-	return (p.click.Pressed() && p.click.Hovered()) || kb.held == p
+	return (p.click.Pressed() && p.click.Hovered()) || kb.holding(p) != nil
 }
 
-// hot reports whether the element is hovered or focused. Both look the same.
-func (p *press) hot(gtx layout.Context) bool {
-	return p.click.Hovered() || gtx.Focused(p)
+// hot reports whether the element is focused, or hovered by a mouse that
+// moved since the last key or screen switch. Both look the same. A mouse
+// that only rests where a new screen puts a row does not count.
+func (p *press) hot(gtx layout.Context, kb *keyboard) bool {
+	return (kb.mouse && p.click.Hovered()) || gtx.Focused(p)
 }
 
-// keyboard tracks the one key that is held down for an element.
-type keyboard struct {
-	held    *press
-	heldKey key.Name
+// heldKey is a key that is down for an element.
+type heldKey struct {
+	p       *press
+	name    key.Name
 	holdFor time.Duration // > 0: a hold key, the action runs once held this long
 	since   time.Time
-	done    bool   // the hold action already ran
+	done    bool // the hold action already ran
+}
+
+// keyboard tracks the keys that are held down for elements. Several can
+// be down at once (e.g. F and S pressed together): each acts on its own
+// release.
+type keyboard struct {
+	held    []heldKey
 	typed   string // text typed while an element had the focus
 	esc     bool   // Esc went down while no key was held: its release means "Go Back"
 	escDown bool   // Esc is down; further presses are key repeats
+	mouse   bool   // the mouse moved since the last key or screen switch
 }
 
-// press starts holding p. Key repeats and a second key while one is held
-// are ignored.
+// press starts holding p. Key repeats, and a second key for an element
+// that is already down, are ignored.
 func (k *keyboard) press(p *press, name key.Name, hold time.Duration, now time.Time) {
-	if k.held != nil {
-		return
+	k.mouse = false
+	for _, h := range k.held {
+		if h.name == name || h.p == p {
+			return
+		}
 	}
 	k.esc = false
-	k.held, k.heldKey, k.holdFor, k.since, k.done = p, name, hold, now, false
+	k.held = append(k.held, heldKey{p: p, name: name, holdFor: hold, since: now})
 }
 
 // release ends holding a key. A normal key runs its action now; a hold key
 // only if it was held long enough (see tick).
 func (k *keyboard) release(name key.Name) {
-	if k.held == nil || name != k.heldKey {
-		return
+	for i, h := range k.held {
+		if h.name == name {
+			if h.holdFor == 0 {
+				h.p.fire = true
+			}
+			k.held = append(k.held[:i:i], k.held[i+1:]...)
+			return
+		}
 	}
-	if k.holdFor == 0 {
-		k.held.fire = true
-	}
-	k.held = nil
 }
 
-// cancel drops the held key without running anything. It reports whether a
-// key was held.
+// cancel drops all held keys without running anything. It reports whether
+// a key was held.
 func (k *keyboard) cancel() bool {
-	if k.held == nil {
+	if len(k.held) == 0 {
 		return false
 	}
 	k.held = nil
@@ -133,32 +148,46 @@ func (k *keyboard) cancel() bool {
 }
 
 // reset forgets all keys, e.g. when the window loses the focus: their
-// release would go to another window.
+// release would go to another window. The mouse counts again once it moves.
 func (k *keyboard) reset() { *k = keyboard{} }
 
-// tick runs a hold action once its time is up, and keeps frames coming
+// holding returns the held key for p, or nil.
+func (k *keyboard) holding(p *press) *heldKey {
+	for i := range k.held {
+		if k.held[i].p == p {
+			return &k.held[i]
+		}
+	}
+	return nil
+}
+
+// tick runs hold actions once their time is up, and keeps frames coming
 // while a hold is in progress.
 func (k *keyboard) tick(gtx layout.Context) {
-	if k.held == nil || k.holdFor == 0 || k.done {
-		return
+	for i := range k.held {
+		h := &k.held[i]
+		if h.holdFor == 0 || h.done {
+			continue
+		}
+		if gtx.Now.Sub(h.since) >= h.holdFor {
+			h.p.fire = true
+			h.done = true
+			continue
+		}
+		gtx.Execute(op.InvalidateCmd{})
 	}
-	if gtx.Now.Sub(k.since) >= k.holdFor {
-		k.held.fire = true
-		k.done = true
-		return
-	}
-	gtx.Execute(op.InvalidateCmd{})
 }
 
 // progress is how far the hold key for p is (0 to 1).
 func (k *keyboard) progress(p *press, now time.Time) float32 {
-	if k.held != p || k.holdFor == 0 {
+	h := k.holding(p)
+	if h == nil || h.holdFor == 0 {
 		return 0
 	}
-	if k.done {
+	if h.done {
 		return 1
 	}
-	return min(float32(now.Sub(k.since))/float32(k.holdFor), 1)
+	return min(float32(now.Sub(h.since))/float32(h.holdFor), 1)
 }
 
 // binding connects a hotkey to an element.
@@ -223,8 +252,10 @@ type navGrid [][]event.Tag
 
 // navigate moves the focus with the arrow keys within the grid. Without
 // horizontal, ← and → are left alone, e.g. for the caret in a text field.
+// Without a focused element it starts from the row under the mouse, if
+// the mouse counts. Arrow keys hide the mouse hover until the mouse moves.
 // Call it before the text field's Update.
-func navigate(gtx layout.Context, g navGrid, horizontal bool) {
+func navigate(gtx layout.Context, kb *keyboard, g navGrid, horizontal bool) {
 	filters := []event.Filter{
 		key.Filter{Name: key.NameUpArrow},
 		key.Filter{Name: key.NameDownArrow},
@@ -243,9 +274,39 @@ func navigate(gtx layout.Context, g navGrid, horizontal bool) {
 		if !ok || ke.State != key.Press {
 			continue
 		}
-		if next := g.move(focusedIn(gtx, g), ke.Name); next != nil {
+		cur := focusedIn(gtx, g)
+		if cur == nil && kb.mouse {
+			cur = g.hovered()
+		}
+		kb.mouse = false
+		if next := g.move(cur, ke.Name); next != nil {
 			gtx.Execute(key.FocusCmd{Tag: next})
 		}
+	}
+}
+
+// hovered is the row of the grid under the mouse, or nil.
+func (g navGrid) hovered() event.Tag {
+	for _, line := range g {
+		for _, t := range line {
+			if p, ok := t.(*press); ok && p.click.Hovered() {
+				return p
+			}
+		}
+	}
+	return nil
+}
+
+// mouseTakesOver is called after the mouse moved: once it is over a row of
+// the grid, that row is the only one highlighted, so a row that has the
+// keyboard focus gives it to rest (the link field on Home, nothing
+// elsewhere).
+func mouseTakesOver(gtx layout.Context, g navGrid, rest event.Tag) {
+	if g.hovered() == nil {
+		return
+	}
+	if _, ok := focusedIn(gtx, g).(*press); ok {
+		gtx.Execute(key.FocusCmd{Tag: rest})
 	}
 }
 

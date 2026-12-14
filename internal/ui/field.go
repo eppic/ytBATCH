@@ -326,7 +326,7 @@ func (f *linkField) layout(gtx layout.Context, sh *text.Shaper, kb *keyboard) la
 	if f.editor.Len() > 0 {
 		children = append(children,
 			layout.Rigid(layout.Spacer{Width: 8}.Layout),
-			layout.Rigid(f.layoutClear))
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions { return f.layoutClear(gtx, kb) }))
 	}
 	children = append(children,
 		layout.Rigid(layout.Spacer{Width: 8}.Layout),
@@ -359,10 +359,10 @@ func (f *linkField) layoutText(gtx layout.Context, sh *text.Shaper) layout.Dimen
 }
 
 // layoutClear draws the × that empties the field.
-func (f *linkField) layoutClear(gtx layout.Context) layout.Dimensions {
+func (f *linkField) layoutClear(gtx layout.Context, kb *keyboard) layout.Dimensions {
 	size := image.Pt(gtx.Dp(30), gtx.Dp(30))
 	c := colClear
-	if f.clear.hot(gtx) {
+	if f.clear.hot(gtx, kb) {
 		c = colFieldText
 	}
 	ic := gtx.Dp(12)
@@ -392,7 +392,7 @@ func (f *linkField) layoutPaste(gtx layout.Context, sh *text.Shaper, kb *keyboar
 	size := image.Pt(cd.Size.X+2*gtx.Dp(12), gtx.Dp(36))
 	r := gtx.Dp(4)
 	border, bg := colPasteBorder, colPasteBg
-	if f.paste.click.Hovered() || f.paste.down(kb) {
+	if (kb.mouse && f.paste.click.Hovered()) || f.paste.down(kb) {
 		bg = colPasteHover
 	}
 	if gtx.Focused(&f.paste) {

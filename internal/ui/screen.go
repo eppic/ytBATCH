@@ -2,6 +2,7 @@ package ui
 
 import (
 	"gioui.org/font"
+	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/unit"
@@ -85,9 +86,25 @@ func (u *UI) update(gtx layout.Context) {
 			u.updateStub(gtx)
 		}
 		if u.cur == s {
-			return
+			break
 		}
 	}
+	if u.mouseMoved {
+		g, rest := u.focusGrid()
+		mouseTakesOver(gtx, g, rest)
+	}
+}
+
+// focusGrid is the current screen's arrow-key grid and where the focus
+// rests when no row has it.
+func (u *UI) focusGrid() (navGrid, event.Tag) {
+	switch u.cur {
+	case scrHome:
+		return u.home.grid(u.home.field.hasText()), &u.home.field.editor
+	case scrAction:
+		return u.action.grid(), nil
+	}
+	return u.stub.grid(), nil
 }
 
 func (u *UI) layoutScreen(gtx layout.Context) layout.Dimensions {
@@ -119,6 +136,8 @@ type stub struct {
 	scroll scroller
 }
 
+func (s *stub) grid() navGrid { return navGrid{{&s.back}} }
+
 func (u *UI) updateStub(gtx layout.Context) {
 	s := &u.stub
 	u.home.autoPaste = false
@@ -127,7 +146,7 @@ func (u *UI) updateStub(gtx layout.Context) {
 		gtx.Execute(key.FocusCmd{Tag: nil})
 	}
 	back := u.kb.hotkeys(gtx, []binding{{key: "B", p: &s.back}})
-	navigate(gtx, navGrid{{&s.back}}, true)
+	navigate(gtx, &u.kb, s.grid(), true)
 	u.kb.typed = ""
 	if s.back.update(gtx, &u.kb) || back {
 		u.show(s.from)

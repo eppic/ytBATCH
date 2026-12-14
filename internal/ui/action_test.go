@@ -7,8 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -214,5 +216,77 @@ func TestMinSizeFitsAction(t *testing.T) {
 				t.Logf("the action menu needs %d of %d dp", need, h)
 			}
 		}
+	}
+}
+
+// Keys pressed together, or rolled one into the next, all act.
+func TestActionKeysTogether(t *testing.T) {
+	h := newUIHarness(t)
+	h.toAction()
+	a := &h.u.action
+	h.queue(key.Event{Name: "F", State: key.Press})
+	h.queue(key.Event{Name: "S", State: key.Press})
+	if !a.format.down(&h.u.kb) || !a.subs.down(&h.u.kb) {
+		t.Fatal("both caps should be down")
+	}
+	h.queue(key.Event{Name: "F", State: key.Release})
+	h.queue(key.Event{Name: "S", State: key.Release})
+	if !a.changeFormat || !a.subsOn {
+		t.Fatalf("F then S: format %v, subtitles %v", a.changeFormat, a.subsOn)
+	}
+
+	// Released in the same frame.
+	h.r.Queue(key.Event{Name: "P", State: key.Press}, key.Event{Name: "C", State: key.Press})
+	h.frame()
+	h.r.Queue(key.Event{Name: "C", State: key.Release}, key.Event{Name: "P", State: key.Release})
+	h.frame()
+	if !a.playlistOn || !a.cookiesOn {
+		t.Fatalf("P and C together: playlist %v, cookies %v", a.playlistOn, a.cookiesOn)
+	}
+
+	// Esc cancels every key that is down.
+	h.queue(key.Event{Name: "P", State: key.Press})
+	h.queue(key.Event{Name: "C", State: key.Press})
+	h.tap(key.NameEscape, 0)
+	h.queue(key.Event{Name: "P", State: key.Release})
+	h.queue(key.Event{Name: "C", State: key.Release})
+	if !a.playlistOn || !a.cookiesOn || h.u.cur != scrAction {
+		t.Fatal("Esc did not cancel both keys")
+	}
+}
+
+// A mouse that rests where the new screen puts a row does not highlight
+// it; it counts once it moves. Arrow keys hide its highlight again, and a
+// move over a row takes the highlight from the keyboard.
+func TestActionMouseHover(t *testing.T) {
+	h := newUIHarness(t)
+	a := &h.u.action
+	kb := &h.u.kb
+	hot := func(p *press) bool { return p.hot(layout.Context{Source: h.r.Source()}, kb) }
+	at := f32.Pt(600, 131) // Playlist in the action menu
+	h.queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: at})
+	h.toAction()
+	h.frame()
+	if !a.playlist.click.Hovered() {
+		t.Fatal("test setup: the mouse is not over Playlist")
+	}
+	if hot(&a.playlist) {
+		t.Fatal("the resting mouse highlights Playlist")
+	}
+	h.queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: at})
+	if hot(&a.playlist) {
+		t.Fatal("a move to the same place counts as a move")
+	}
+	h.queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: at.Add(f32.Pt(1, 0))})
+	if !hot(&a.playlist) {
+		t.Fatal("the moved mouse does not highlight Playlist")
+	}
+	h.tap(key.NameDownArrow, 0)
+	if !h.focused(&a.subs) || hot(&a.playlist) {
+		t.Fatalf("↓ from the hovered row: subtitles focused %v, playlist highlighted %v", h.focused(&a.subs), hot(&a.playlist))
+	}
+	h.queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: at})
+	if h.focused(&a.subs) || !hot(&a.playlist) {
+		t.Fatal("moving the mouse over a row did not take the highlight from the keyboard")
 	}
 }

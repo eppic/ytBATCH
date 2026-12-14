@@ -45,7 +45,7 @@ func (u *UI) row(gtx layout.Context, p *press, st rowStyle) layout.Dimensions {
 	if st.padY == 0 {
 		st.padY = 6
 	}
-	hot := p.hot(gtx) && !st.dimmed
+	hot := p.hot(gtx, &u.kb) && !st.dimmed
 	down := p.down(&u.kb)
 
 	textCol := colText

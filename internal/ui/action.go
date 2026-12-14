@@ -84,7 +84,7 @@ func (u *UI) updateAction(gtx layout.Context) {
 		{key: "O", p: &a.custom},
 		{key: "B", p: &a.back},
 	})
-	navigate(gtx, g, true)
+	navigate(gtx, &u.kb, g, true)
 	u.kb.typed = ""
 
 	download := func(direct, withFormat screenID) func() {
@@ -96,7 +96,9 @@ func (u *UI) updateAction(gtx layout.Context) {
 			}
 		}
 	}
-	var run func()
+	// Keys pressed together all act, in the order of the rows. A screen
+	// switch ends the rest.
+	var run []func()
 	for _, r := range []struct {
 		p  *press
 		do func()
@@ -112,15 +114,18 @@ func (u *UI) updateAction(gtx layout.Context) {
 		{&a.back, func() { u.show(scrHome) }},
 	} {
 		if r.p.update(gtx, &u.kb) {
-			run = r.do
+			run = append(run, r.do)
 		}
 	}
 	if back {
-		run = func() { u.show(scrHome) }
+		run = append(run, func() { u.show(scrHome) })
 	}
 	a.focus = focusedIn(gtx, g)
-	if run != nil {
-		run()
+	for _, do := range run {
+		do()
+		if u.cur != scrAction {
+			break
+		}
 	}
 }
 
@@ -153,7 +158,7 @@ func (u *UI) actionContent(gtx layout.Context) layout.Dimensions {
 	y := stackSections(gtx, cgtx, &a.scroll, &a.lastFocus, padX, padTop, gap, secs)
 
 	m := op.Record(gtx.Ops)
-	hd := u.menuHints(cgtx, true, "back")
+	hd := u.menuHints(cgtx, true)
 	hints := m.Stop()
 	hy := max(y+gtx.Dp(gap), gtx.Constraints.Min.Y-padBottom-hd.Size.Y)
 	off := op.Offset(image.Pt(padX, hy)).Push(gtx.Ops)

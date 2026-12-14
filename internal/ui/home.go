@@ -74,7 +74,7 @@ func (u *UI) updateHome(gtx layout.Context) {
 		}
 	}
 
-	navigate(gtx, h.grid(f.hasText()), !gtx.Focused(&f.editor))
+	navigate(gtx, &u.kb, h.grid(f.hasText()), !gtx.Focused(&f.editor))
 	f.update(gtx, &u.kb)
 
 	// Alt+P and Alt+D are hidden extras. Plain letters go into the field.
@@ -205,7 +205,7 @@ func (u *UI) homeContent(gtx layout.Context) layout.Dimensions {
 
 	// The hints sit at the bottom, or below the rest if it is taller.
 	m := op.Record(gtx.Ops)
-	hd := u.menuHints(cgtx, false, "cancel")
+	hd := u.menuHints(cgtx, false)
 	hints := m.Stop()
 	hy := max(y+gtx.Dp(gap), gtx.Constraints.Min.Y-padBottom-hd.Size.Y)
 	off := op.Offset(image.Pt(padX, hy)).Push(gtx.Ops)
@@ -358,8 +358,9 @@ func (u *UI) homeMore(gtx layout.Context) layout.Dimensions {
 }
 
 // menuHints is the line of key hints at the bottom of a screen. With
-// columns, ← and → move too. esc says what Esc does.
-func (u *UI) menuHints(gtx layout.Context, columns bool, esc string) layout.Dimensions {
+// columns, ← and → move too. The Esc hint always says "cancel", also where
+// Esc goes back (user, 2026-12-14).
+func (u *UI) menuHints(gtx layout.Context, columns bool) layout.Dimensions {
 	text := func(s string) layout.Widget {
 		return func(gtx layout.Context) layout.Dimensions {
 			return label(gtx, u.shaper, textStyle{Size: 11, Color: colMuted}, s)
@@ -372,7 +373,7 @@ func (u *UI) menuHints(gtx layout.Context, columns bool, esc string) layout.Dime
 	return flow(gtx, 18, 6,
 		u.hint(4, append(move, text("move"))...),
 		u.hint(4, u.smallCap("Space"), text("select")),
-		u.hint(4, u.smallCap("Esc"), text(esc)),
+		u.hint(4, u.smallCap("Esc"), text("cancel")),
 	)
 }
 
