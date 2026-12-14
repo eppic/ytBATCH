@@ -340,7 +340,7 @@ func (u *UI) homeMore(gtx layout.Context) layout.Dimensions {
 
 // menuHints is the line of key hints at the bottom of a screen: move and
 // select on the left, the Esc key on the right (user, 2026-12-14). On
-// screens with Go Back (back) it is "[B] [Esc] go back", which the mouse
+// screens with Go Back (back) it is "[Esc] go back", which the mouse
 // can click; on Home it is "[Esc] exit", or "[Esc] cancel" while the field
 // has text (Esc empties it). If the window is too narrow, the right part
 // goes below.
@@ -402,30 +402,26 @@ func (u *UI) escLabel() string {
 	return "go back"
 }
 
-// escHint is the right part of the key hints: "[B] [Esc] go back" (B and
-// Backspace go back too), clickable, or on Home "[Esc] exit" / "[Esc]
-// cancel". A cap sinks while its key is down.
+// escHint is the right part of the key hints: "[Esc] go back" (B and
+// Backspace go back too, without a hint), clickable, or on Home "[Esc]
+// exit" / "[Esc] cancel". The cap sinks while the key is down.
 func (u *UI) escHint(back *press) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		c := colMuted
 		if back != nil && back.hot(gtx, &u.kb) {
 			c = u.accent
 		}
-		var parts []layout.Widget
-		if back != nil {
-			down := back.down(&u.kb)
-			parts = append(parts, func(gtx layout.Context) layout.Dimensions {
-				return drawKeycap(gtx, u.shaper, capSmall, "B", down)
-			})
-		}
-		esc := u.kb.esc
-		parts = append(parts,
+		// Only Esc shows, also where B and Backspace go back (user,
+		// 2026-12-14). Its cap sinks while any of them is down.
+		esc := u.kb.esc || (back != nil && back.down(&u.kb))
+		parts := []layout.Widget{
 			func(gtx layout.Context) layout.Dimensions {
 				return drawKeycap(gtx, u.shaper, capSmall, "Esc", esc)
 			},
 			func(gtx layout.Context) layout.Dimensions {
 				return label(gtx, u.shaper, textStyle{Size: 11, Color: c}, u.escLabel())
-			})
+			},
+		}
 		d := u.hint(4, parts...)(gtx)
 		if back != nil {
 			back.add(gtx, d.Size)
