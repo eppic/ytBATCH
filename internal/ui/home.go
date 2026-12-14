@@ -184,34 +184,12 @@ func (h *home) grid(has bool) navGrid {
 // Home layout, top to bottom: header, link block, DOWNLOAD NOW, Preferences
 // and Open Download Directory, and the key hints at the bottom.
 func (u *UI) layoutHome(gtx layout.Context) layout.Dimensions {
-	return u.home.scroll.layout(gtx, u.homeContent)
-}
-
-// homeContent is Home without the scrolling. It is at least as high as
-// the window, so the hints can sit at the bottom.
-func (u *UI) homeContent(gtx layout.Context) layout.Dimensions {
 	h := &u.home
-	padX, padTop, padBottom := gtx.Dp(paddingX(gtx)), gtx.Dp(4), gtx.Dp(screenPadBottom)
-	gap := unit.Dp(20)
-	cgtx := gtx
-	cgtx.Constraints = layout.Constraints{Max: image.Pt(max(gtx.Constraints.Max.X-2*padX, 0), 1<<24)}
-
-	y := stackSections(gtx, cgtx, &h.scroll, &h.lastFocus, padX, padTop, gap, []section{
-		{w: u.layoutHeader},
+	return u.screenFrame(gtx, &h.scroll, &h.lastFocus, 4, 20, u.layoutHeader, []section{
 		{w: u.homeLink, tags: []event.Tag{&h.field.editor, &h.field.clear, &h.field.paste, &h.action}},
 		{w: u.homeDownload, tags: []event.Tag{&h.audio, &h.video, &h.list}},
 		{w: u.homeMore, tags: []event.Tag{&h.prefs, &h.dir}},
 	})
-
-	// The hints sit at the bottom, or below the rest if it is taller.
-	m := op.Record(gtx.Ops)
-	hd := u.menuHints(cgtx)
-	hints := m.Stop()
-	hy := max(y+gtx.Dp(gap), gtx.Constraints.Min.Y-padBottom-hd.Size.Y)
-	off := op.Offset(image.Pt(padX, hy)).Push(gtx.Ops)
-	hints.Add(gtx.Ops)
-	off.Pop()
-	return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, hy+hd.Size.Y+padBottom)}
 }
 
 // layoutHeader draws the logo with the name and the version next to it.

@@ -9,6 +9,11 @@ import (
 
 	"gioui.org/io/key"
 
+	"gioui.org/f32"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
 	"github.com/eppic/ytBATCH/internal/config"
 )
 
@@ -153,9 +158,15 @@ func TestPrefsArrows(t *testing.T) {
 	if !h.focused(&p.subfolders) {
 		t.Fatal("↓ did not stay in the Download column")
 	}
+	for range 3 {
+		h.tap(key.NameDownArrow, 0)
+	}
+	if !h.focused(&p.window) {
+		t.Fatal("↓ did not go on into Advanced")
+	}
 	h.tap(key.NameDownArrow, 0)
 	if !h.focused(&p.back) {
-		t.Fatal("↓ from the end of the Download column did not reach Go Back")
+		t.Fatal("↓ from the end of the right column did not reach Go Back")
 	}
 	h.tap(key.NameUpArrow, 0)
 	if !h.focused(&p.openGitHub) {
@@ -171,5 +182,85 @@ func TestZoomPercent(t *testing.T) {
 	}
 	if zoomLevelOf(104) != 0 || zoomLevelOf(500) != len(zoomLevels)-1-zoomDefault {
 		t.Error("percentages between levels")
+	}
+}
+
+// Remember Window and Zoom: Z opens it, its switches are saved, and the
+// zoom and the window are only saved as far as they say.
+func TestRemember(t *testing.T) {
+	h := newUIHarness(t)
+	path := h.withSettings()
+	h.toPrefs()
+	h.tap("Z", 0)
+	if h.u.cur != scrRemember {
+		t.Fatalf("Z opened %q", h.u.screenTitle())
+	}
+	h.tap("Z", 0)
+	h.tap("P", 0)
+	if s := loadFile(t, path); s.RememberZoom || !s.RememberWindowSize || s.RememberWindowPosition {
+		t.Fatalf("saved %+v", s)
+	}
+	if got := rememberText(&h.u.st.s); got != "Size" {
+		t.Fatalf("hint %q", got)
+	}
+
+	h.queue(key.Event{Name: "+", Modifiers: key.ModShortcut, State: key.Press})
+	if got := loadFile(t, path).Zoom; got != 100 {
+		t.Fatalf("the zoom was saved while not remembered: %d", got)
+	}
+	h.u.SaveWindow(config.Window{X: 50, Y: 60, Width: 900, Height: 700, Maximized: true})
+	if w := loadFile(t, path).Window; w != (config.Window{Width: 900, Height: 700, Maximized: true}) {
+		t.Fatalf("saved window %+v", w)
+	}
+	if _, size, pos := h.u.RestoreWindow(); !size || pos {
+		t.Fatalf("restore size %v, position %v", size, pos)
+	}
+
+	// Switched on again, the zoom is saved right away.
+	h.tap("Z", 0)
+	h.frame()
+	if got := loadFile(t, path).Zoom; got != 110 {
+		t.Fatalf("zoom %d after switching Remember Zoom on", got)
+	}
+	h.tap(key.NameEscape, 0)
+	if h.u.cur != scrPreferences {
+		t.Fatal("Esc did not go back to Preferences")
+	}
+}
+
+// The heading and the key hints stay; only the part between them scrolls,
+// to the focused row and with the wheel anywhere on the screen.
+func TestPrefsScrolls(t *testing.T) {
+	h := newUIHarness(t)
+	h.toPrefs()
+	p := &h.u.prefs
+	if p.scroll.need <= 600-int(titleBarHeight) {
+		t.Skipf("Preferences fits into 880×600 (%d px)", p.scroll.need)
+	}
+	h.tap(key.NameDownArrow, 0)
+	h.tap(key.NameRightArrow, 0)
+	for range 9 {
+		h.tap(key.NameDownArrow, 0)
+	}
+	if !h.focused(&p.back) || p.scroll.off == 0 {
+		t.Fatalf("Go Back focused %v, offset %d", h.focused(&p.back), p.scroll.off)
+	}
+	// The wheel over the heading scrolls back up.
+	at := f32.Pt(400, float32(titleBarHeight)+10)
+	h.queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: at})
+	h.queue(pointer.Event{Kind: pointer.Scroll, Source: pointer.Mouse, Position: at, Scroll: f32.Pt(0, -2000)})
+	if p.scroll.off != 0 {
+		t.Fatalf("offset %d after scrolling up", p.scroll.off)
+	}
+}
+
+// TRUE and FALSE take the same width, so the columns do not move.
+func TestToggleWidth(t *testing.T) {
+	h := newUIHarness(t)
+	gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+	on := h.u.rowWidth(gtx, toggleRow("O", "Open Containing Folder after Download...", true))
+	off := h.u.rowWidth(gtx, toggleRow("O", "Open Containing Folder after Download...", false))
+	if on != off {
+		t.Fatalf("TRUE %d px, FALSE %d px", on, off)
 	}
 }

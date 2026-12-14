@@ -15,6 +15,7 @@ func TestRoundTrip(t *testing.T) {
 	s.DefaultAudio = "flac"
 	s.OutputPath = `C:\Users\Me\Music\yt = dl`
 	s.Zoom = 125
+	s.RememberWindowPosition = false
 	s.Window = Window{X: -10, Y: 20, Width: 1000, Height: 700, Maximized: true}
 	path := filepath.Join(t.TempDir(), "cfg", "settings.ini")
 	if err := s.Save(path); err != nil {

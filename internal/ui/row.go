@@ -17,6 +17,9 @@ var colRowHot = rgb(0x141414)
 // field is empty.
 const dimOpacity = 0.35
 
+// valueWidest is the widest common value; values take at least its width.
+const valueWidest = "FALSE"
+
 // keyEnter is the key name that draws the Enter cap in the keyboard
 // layout's shape.
 const keyEnter = "⏎"
@@ -72,7 +75,15 @@ func (u *UI) row(gtx layout.Context, p *press, st rowStyle) layout.Dimensions {
 		children = append(children,
 			layout.Rigid(layout.Spacer{Width: 10}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return label(gtx, u.shaper, textStyle{Size: st.text, Color: vc}, st.value)
+				// Values are at least as wide as FALSE, so a row does not
+				// move when it switches between TRUE and FALSE.
+				ts := textStyle{Size: st.text, Color: vc}
+				m := op.Record(gtx.Ops)
+				w := label(gtx, u.shaper, ts, valueWidest).Size.X
+				m.Stop()
+				d := label(gtx, u.shaper, ts, st.value)
+				d.Size.X = max(d.Size.X, w)
+				return d
 			}))
 	}
 	if st.fill {

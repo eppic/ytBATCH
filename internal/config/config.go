@@ -22,7 +22,6 @@ type Settings struct {
 	ShowUpdateBanner      bool
 	KeepHistory           bool
 	Language              string // "English" or "Deutsch"
-	HoldSeconds           int    // hold B / Alt+U this long; 0 = a normal key press
 
 	// Download
 	DefaultAudio            string // "none", "source", "wav", "mp3", "m4a", "flac"
@@ -33,7 +32,13 @@ type Settings struct {
 	EmbedThumbnail          bool
 	PlaylistSubfolders      bool
 
-	// Window, saved automatically
+	// Advanced
+	HoldSeconds            int // hold B / Alt+U this long; 0 = a normal key press
+	RememberZoom           bool
+	RememberWindowSize     bool // also whether it was maximized
+	RememberWindowPosition bool
+
+	// Window, saved automatically as far as the Remember switches say
 	Zoom   int // percent
 	Window Window
 }
@@ -65,7 +70,6 @@ func Defaults() Settings {
 		ShowUpdateBanner:      true,
 		KeepHistory:           false,
 		Language:              "English",
-		HoldSeconds:           2,
 
 		DefaultAudio:            "mp3",
 		DefaultVideo:            "mp4",
@@ -74,12 +78,18 @@ func Defaults() Settings {
 		EmbedThumbnail:          true,
 		PlaylistSubfolders:      true,
 
+		HoldSeconds:            2,
+		RememberZoom:           true,
+		RememberWindowSize:     true,
+		RememberWindowPosition: true,
+
 		Zoom: 100,
 	}
 }
 
-// Dir is the folder of the settings and the other user files: cfg next to
-// the program.
+// Dir is the folder of the settings and the other configuration files:
+// cfg next to the program. The download history is not configuration; it
+// stays next to the program, as in 2.9.3 (see HistoryPath).
 func Dir() string {
 	return filepath.Join(RootDir(), "cfg")
 }
@@ -99,6 +109,9 @@ func RootDir() string {
 // Path is the settings file.
 func Path() string { return filepath.Join(Dir(), "settings.ini") }
 
+// HistoryPath is the download history, next to the program as in 2.9.3.
+func HistoryPath() string { return filepath.Join(RootDir(), "History.txt") }
+
 // entry connects a key in the file to a field.
 type entry struct {
 	section string
@@ -115,7 +128,6 @@ func (s *Settings) entries() []entry {
 		{section: "ytBATCH", key: "ShowUpdateBanner", b: &s.ShowUpdateBanner},
 		{section: "ytBATCH", key: "KeepDownloadHistory", b: &s.KeepHistory},
 		{section: "ytBATCH", key: "Language", s: &s.Language, comment: "English or Deutsch"},
-		{section: "ytBATCH", key: "HoldKeySeconds", i: &s.HoldSeconds, comment: "0 (off) to 3"},
 		{section: "Download", key: "DefaultAudioFormat", s: &s.DefaultAudio, comment: "none, source, wav, mp3, m4a or flac"},
 		{section: "Download", key: "DefaultVideoFormat", s: &s.DefaultVideo, comment: "none, source, mp4 or mkv"},
 		{section: "Download", key: "OutputPath", s: &s.OutputPath, comment: "empty = Downloads\\ytBATCH"},
@@ -123,6 +135,10 @@ func (s *Settings) entries() []entry {
 		{section: "Download", key: "UseCookiesByDefault", b: &s.CookiesByDefault},
 		{section: "Download", key: "DownloadVideoThumbnailForAudio", b: &s.EmbedThumbnail},
 		{section: "Download", key: "PlaylistsInSubfolders", b: &s.PlaylistSubfolders},
+		{section: "Advanced", key: "HoldKeySeconds", i: &s.HoldSeconds, comment: "0 (off) to 3"},
+		{section: "Advanced", key: "RememberZoom", b: &s.RememberZoom},
+		{section: "Advanced", key: "RememberWindowSize", b: &s.RememberWindowSize, comment: "also whether it was maximized"},
+		{section: "Advanced", key: "RememberWindowPosition", b: &s.RememberWindowPosition},
 		{section: "Window", key: "Zoom", i: &s.Zoom, comment: "percent, 50 to 200"},
 		{section: "Window", key: "WindowX", i: &s.Window.X},
 		{section: "Window", key: "WindowY", i: &s.Window.Y},

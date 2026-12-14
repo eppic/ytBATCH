@@ -241,4 +241,22 @@ func TestPrefsSheet(t *testing.T) {
 			u.Layout(gtx)
 		})
 	}
+	// Scrolled to Go Back, with the scroll bar showing.
+	u := New(func(system.Action) {})
+	u.show(scrPreferences)
+	snapshotFrames(t, "prefs-scrolled", 560, 520, 1, 4, func(gtx layout.Context, frame int) {
+		if frame == 1 {
+			gtx.Execute(key.FocusCmd{Tag: &u.prefs.back})
+		}
+		u.Layout(gtx)
+	})
+	u = New(func(system.Action) {})
+	u.st.s.RememberWindowPosition = false
+	u.show(scrRemember)
+	snapshotFrames(t, "remember", 880, 600, 1, 3, func(gtx layout.Context, frame int) {
+		if frame == 1 {
+			gtx.Execute(key.FocusCmd{Tag: &u.remember.size})
+		}
+		u.Layout(gtx)
+	})
 }

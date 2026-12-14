@@ -1,16 +1,12 @@
 package ui
 
 import (
-	"image"
 	"path/filepath"
 	"strconv"
 
-	"gioui.org/font"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
-	"gioui.org/op"
-	"gioui.org/unit"
 
 	"github.com/eppic/ytBATCH/internal/config"
 )
@@ -29,9 +25,7 @@ type prefs struct {
 	checkNow   press // U
 	banner     press // E
 	history    press // H
-	shortcuts  press // S
 	language   press // L
-	hold       press // W
 
 	// Open
 	openConfig  press // C
@@ -49,6 +43,11 @@ type prefs struct {
 	thumbnail  press // T
 	subfolders press // D
 
+	// Advanced
+	shortcuts press // S
+	hold      press // W
+	window    press // Z: Remember Window and Zoom...
+
 	back press // B
 
 	stacked   bool
@@ -61,13 +60,16 @@ type prefs struct {
 // left and right are the presses of the columns, top to bottom.
 func (p *prefs) left() []*press {
 	return []*press{
-		&p.checkStart, &p.checkNow, &p.banner, &p.history, &p.shortcuts, &p.language, &p.hold,
+		&p.checkStart, &p.checkNow, &p.banner, &p.history, &p.language,
 		&p.openConfig, &p.openYtdlp, &p.openHistory, &p.openRoot, &p.openDir, &p.openGitHub,
 	}
 }
 
 func (p *prefs) right() []*press {
-	return []*press{&p.formats, &p.outputPath, &p.openAfter, &p.cookies, &p.thumbnail, &p.subfolders}
+	return []*press{
+		&p.formats, &p.outputPath, &p.openAfter, &p.cookies, &p.thumbnail, &p.subfolders,
+		&p.shortcuts, &p.hold, &p.window,
+	}
 }
 
 func (p *prefs) grid() navGrid {
@@ -102,18 +104,13 @@ func (u *UI) updatePrefs(gtx layout.Context) {
 		{"U", &p.checkNow, later("Check for Updates", "The update check is built in a later step.")},
 		{"E", &p.banner, toggle(&s.ShowUpdateBanner)},
 		{"H", &p.history, toggle(&s.KeepHistory)},
-		{"S", &p.shortcuts, later("Generate ytBATCH shortcuts", "The shortcuts are built with the installer.")},
 		{"L", &p.language, later("Language", "The language picker is built in a later step.")},
-		{"W", &p.hold, func() {
-			s.HoldSeconds = next(config.HoldChoices, s.HoldSeconds)
-			u.st.save()
-		}},
 		{"C", &p.openConfig, func() {
 			u.st.save() // the file exists and shows the current values
 			openFile(u.st.path, "")
 		}},
 		{"V", &p.openYtdlp, func() { openFile(filepath.Join(config.Dir(), "yt-dlp.conf"), ytdlpConfText) }},
-		{"J", &p.openHistory, func() { openFile(filepath.Join(config.Dir(), "History.txt"), "") }},
+		{"J", &p.openHistory, func() { openFile(config.HistoryPath(), "") }},
 		{"R", &p.openRoot, func() { openFolder(config.RootDir()) }},
 		{"X", &p.openDir, func() { openFolder(u.downloadDir()) }},
 		{"G", &p.openGitHub, func() { openURL(githubURL) }},
@@ -123,6 +120,12 @@ func (u *UI) updatePrefs(gtx layout.Context) {
 		{"K", &p.cookies, toggle(&s.CookiesByDefault)},
 		{"T", &p.thumbnail, toggle(&s.EmbedThumbnail)},
 		{"D", &p.subfolders, toggle(&s.PlaylistSubfolders)},
+		{"S", &p.shortcuts, later("Generate ytBATCH shortcuts", "The shortcuts are built with the installer.")},
+		{"W", &p.hold, func() {
+			s.HoldSeconds = next(config.HoldChoices, s.HoldSeconds)
+			u.st.save()
+		}},
+		{"Z", &p.window, func() { u.show(scrRemember) }},
 		{"B", &p.back, func() { u.show(scrHome) }},
 	}
 	bindings := make([]binding, len(actions))
@@ -171,27 +174,15 @@ func holdText(s int) string {
 	return strconv.Itoa(s) + " s"
 }
 
-// Preferences layout, top to bottom: the heading, the columns (ytBATCH and
-// Open on the left, Download on the right), Go Back and the key hints.
+// Preferences layout, top to bottom: the heading, the columns, Go Back and
+// the key hints. The heading stays at the top.
 func (u *UI) layoutPrefs(gtx layout.Context) layout.Dimensions {
-	return u.prefs.scroll.layout(gtx, u.prefsContent)
-}
-
-func (u *UI) prefsContent(gtx layout.Context) layout.Dimensions {
 	p := &u.prefs
-	padX, padTop, padBottom := gtx.Dp(paddingX(gtx)), gtx.Dp(4), gtx.Dp(screenPadBottom)
-	gap := unit.Dp(18)
-	cgtx := gtx
-	cgtx.Constraints = layout.Constraints{Max: image.Pt(max(gtx.Constraints.Max.X-2*padX, 0), 1<<24)}
-
 	var colTags []event.Tag
 	for _, q := range append(p.left(), p.right()...) {
 		colTags = append(colTags, q)
 	}
-	y := stackSections(gtx, cgtx, &p.scroll, &p.lastFocus, padX, padTop, gap, []section{
-		{w: func(gtx layout.Context) layout.Dimensions {
-			return label(gtx, u.shaper, textStyle{Size: 18, Weight: font.SemiBold, Color: colHeading}, "Preferences")
-		}},
+	return u.screenFrame(gtx, &p.scroll, &p.lastFocus, 4, 18, u.screenHeading("Preferences"), []section{
 		{w: func(gtx layout.Context) layout.Dimensions {
 			d, stacked := u.columns(gtx, u.prefsLeft(), u.prefsRight())
 			p.stacked = stacked
@@ -201,15 +192,6 @@ func (u *UI) prefsContent(gtx layout.Context) layout.Dimensions {
 			return u.rowOutdent(gtx, &p.back, rowStyle{keys: []string{"B"}, label: "Go Back..."})
 		}, tags: []event.Tag{&p.back}},
 	})
-
-	m := op.Record(gtx.Ops)
-	hd := u.menuHints(cgtx)
-	hints := m.Stop()
-	hy := max(y+gtx.Dp(gap), gtx.Constraints.Min.Y-padBottom-hd.Size.Y)
-	off := op.Offset(image.Pt(padX, hy)).Push(gtx.Ops)
-	hints.Add(gtx.Ops)
-	off.Pop()
-	return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, hy+hd.Size.Y+padBottom)}
 }
 
 func (u *UI) prefsLeft() []menuCol {
@@ -222,11 +204,7 @@ func (u *UI) prefsLeft() []menuCol {
 			{hint: "Last check: never"},
 			{p: &p.banner, st: toggleRow("E", "Show Update Banner...", s.ShowUpdateBanner)},
 			{p: &p.history, st: toggleRow("H", "Keep Download History...", s.KeepHistory)},
-			{p: &p.shortcuts, st: rowStyle{keys: []string{"S"}, label: "Generate ytBATCH shortcuts..."}},
 			{p: &p.language, st: rowStyle{keys: []string{"L"}, label: "Language...", value: s.Language}},
-			{p: &p.hold, st: rowStyle{keys: []string{"W"}, label: "Hold Key to Cancel / Update...",
-				value: holdText(s.HoldSeconds), valueOn: s.HoldSeconds > 0}},
-			{hint: "Off · 1 s · 2 s · 3 s (Cancel = B, Update = Alt+U)"},
 		}},
 		{heading: "OPEN", dense: true, items: []menuItem{
 			{p: &p.openConfig, st: rowStyle{keys: []string{"C"}, label: "Open ytBATCH Config..."}},
@@ -262,6 +240,14 @@ func (u *UI) prefsRight() []menuCol {
 			{p: &p.thumbnail, st: toggleRow("T", "Download Video Thumbnail for Audio...", s.EmbedThumbnail)},
 			{p: &p.subfolders, st: toggleRow("D", "Playlists in Subfolders...", s.PlaylistSubfolders)},
 			{hint: example},
+		}},
+		{heading: "ADVANCED", dense: true, items: []menuItem{
+			{p: &p.shortcuts, st: rowStyle{keys: []string{"S"}, label: "Generate ytBATCH shortcuts..."}},
+			{p: &p.hold, st: rowStyle{keys: []string{"W"}, label: "Hold Key to Cancel / Update...",
+				value: holdText(s.HoldSeconds), valueOn: s.HoldSeconds > 0}},
+			{hint: "Off · 1 s · 2 s · 3 s (Cancel = B, Update = Alt+U)"},
+			{p: &p.window, st: rowStyle{keys: []string{"Z"}, label: "Remember Window and Zoom..."}},
+			{hint: rememberText(s)},
 		}},
 	}
 }

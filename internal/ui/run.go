@@ -20,7 +20,7 @@ func Run(w *app.Window) error {
 		app.Decorated(false),
 	)
 	// Position, size and maximized are restored once the window exists.
-	setRestoreWindow(u.Window())
+	setRestoreWindow(u.RestoreWindow())
 
 	// Index the system fonts in the background, so the first frame only
 	// waits for the embedded font.

@@ -38,11 +38,12 @@ type UI struct {
 	title titleBar
 	logo  *logo
 
-	cur    screenID
-	home   home
-	action action
-	prefs  prefs
-	stub   stub
+	cur      screenID
+	home     home
+	action   action
+	prefs    prefs
+	remember remember
+	stub     stub
 }
 
 // New returns the UI. perform carries out window actions such as
@@ -104,10 +105,7 @@ func (u *UI) Layout(gtx layout.Context) layout.Dimensions {
 	defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()
 	event.Op(gtx.Ops, &u.mouseTag)
 	u.zoom.update(gtx)
-	if pct := zoomPercent(u.zoom.level); pct != u.st.s.Zoom {
-		u.st.s.Zoom = pct
-		u.st.save()
-	}
+	u.saveZoom()
 	u.update(u.zoom.apply(gtx))
 	paint.Fill(gtx.Ops, colBackground)
 	name := ""

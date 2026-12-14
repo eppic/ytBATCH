@@ -20,6 +20,7 @@ var (
 	procMonitorFromRect   = user32.NewProc("MonitorFromRect")
 	procGetMonitorInfoW   = user32.NewProc("GetMonitorInfoW")
 	procGetWindowRect     = user32.NewProc("GetWindowRect")
+	procGetForeground     = user32.NewProc("GetForegroundWindow")
 )
 
 const (
@@ -36,6 +37,8 @@ const (
 	wmSysChar       = 0x0106
 	wmSysCommand    = 0x0112
 	wmHotKey        = 0x0312
+	wmPointerUpdate = 0x0245
+	wmPointerLeave  = 0x024A
 	scKeyMenu       = 0xF100
 	vkEscape        = 0x1B
 	vkMenu          = 0x12 // Alt
@@ -84,6 +87,14 @@ func altWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		return 0
 	case wmDestroy:
 		saveClosedWindow(hwnd)
+	case wmPointerLeave:
+		// Gio ignores the mouse leaving the window, so rows and the scroll
+		// bar under it stayed highlighted. Pass it on as a move to where
+		// the mouse is now, outside: Gio then ends the hover. Gio focuses
+		// its window on every move, so only while it has the focus.
+		if fg, _, _ := procGetForeground.Call(); fg == hwnd {
+			procCallWindowProcW.Call(prevWndProc, hwnd, wmPointerUpdate, wParam, lParam)
+		}
 	case wmSysKeyDown:
 		if wParam != vkMenu && wParam != vkLMenu && wParam != vkRMenu && wParam != vkEscape {
 			grabAltEsc(hwnd, true)

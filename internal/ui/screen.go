@@ -18,6 +18,7 @@ const (
 	scrDownloadAudio
 	scrDownloadVideo
 	scrPreferences
+	scrRemember    // Preferences → Remember Window and Zoom
 	scrAudioFormat // format menus, before a download with Change Format TRUE
 	scrVideoFormat
 	scrCustomOptions // the custom options prompt of the action menu
@@ -40,6 +41,8 @@ func (s screenID) title() string {
 		return "Add Custom Options"
 	case scrPreferences:
 		return "Preferences"
+	case scrRemember:
+		return "Remember Window and Zoom"
 	}
 	return "Enter Link"
 }
@@ -83,6 +86,8 @@ func (u *UI) show(s screenID) {
 		u.action.enter = true
 	case scrPreferences:
 		u.prefs.enter = true
+	case scrRemember:
+		u.remember.enter = true
 	default:
 		u.stub.enter = true
 		u.stub.from = prev
@@ -101,6 +106,8 @@ func (u *UI) update(gtx layout.Context) {
 			u.updateAction(gtx)
 		case scrPreferences:
 			u.updatePrefs(gtx)
+		case scrRemember:
+			u.updateRemember(gtx)
 		default:
 			u.updateStub(gtx)
 		}
@@ -124,6 +131,8 @@ func (u *UI) focusGrid() (navGrid, event.Tag) {
 		return u.action.grid(), nil
 	case scrPreferences:
 		return u.prefs.grid(), nil
+	case scrRemember:
+		return u.remember.grid(), nil
 	}
 	return u.stub.grid(), nil
 }
@@ -136,6 +145,8 @@ func (u *UI) layoutScreen(gtx layout.Context) layout.Dimensions {
 		return u.layoutAction(gtx)
 	case scrPreferences:
 		return u.layoutPrefs(gtx)
+	case scrRemember:
+		return u.layoutRemember(gtx)
 	default:
 		return u.layoutStub(gtx)
 	}
@@ -180,25 +191,22 @@ func (u *UI) updateStub(gtx layout.Context) {
 
 func (u *UI) layoutStub(gtx layout.Context) layout.Dimensions {
 	s := &u.stub
-	padX := paddingX(gtx)
-	return s.scroll.layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Inset{Top: 4, Left: padX, Right: padX, Bottom: 16}.Layout(gtx,
-			func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return label(gtx, u.shaper, textStyle{Size: 18, Weight: font.SemiBold, Color: colHeading}, u.screenTitle())
-					}),
-					layout.Rigid(layout.Spacer{Height: 12}.Layout),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return label(gtx, u.shaper, textStyle{Size: 13, Color: colMuted}, s.noteFor(u.cur))
-					}),
-					layout.Rigid(layout.Spacer{Height: 20}.Layout),
-					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return u.rowOutdent(gtx, &s.back, rowStyle{keys: []string{"B"}, label: "Go Back..."})
-					}),
-				)
-			})
+	var last event.Tag
+	return u.screenFrame(gtx, &s.scroll, &last, 4, 12, u.screenHeading(u.screenTitle()), []section{
+		{w: func(gtx layout.Context) layout.Dimensions {
+			return paragraph(gtx, u.shaper, textStyle{Size: 13, Color: colMuted}, s.noteFor(u.cur))
+		}},
+		{w: func(gtx layout.Context) layout.Dimensions {
+			return u.rowOutdent(gtx, &s.back, rowStyle{keys: []string{"B"}, label: "Go Back..."})
+		}, gap: 20},
 	})
+}
+
+// screenHeading is the name of a screen at its top, e.g. "Preferences".
+func (u *UI) screenHeading(name string) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		return label(gtx, u.shaper, textStyle{Size: 18, Weight: font.SemiBold, Color: colHeading}, name)
+	}
 }
 
 // noteFor says what the stub stands in for.

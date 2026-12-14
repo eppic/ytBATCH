@@ -188,10 +188,11 @@ func actionHeight(u *UI, w int, metric unit.Metric) int {
 		Ops:         &ops,
 		Source:      r.Source(),
 		Metric:      metric,
-		Constraints: layout.Constraints{Min: image.Pt(w, 0), Max: image.Pt(w, 1<<24)},
+		Constraints: layout.Constraints{Max: image.Pt(w, 1<<20)},
 		Now:         time.Now(),
 	}
-	return u.actionContent(gtx).Size.Y
+	u.layoutAction(gtx)
+	return u.action.scroll.need
 }
 
 // The minimum window size shows the whole action menu, with all lines that

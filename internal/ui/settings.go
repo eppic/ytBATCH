@@ -90,18 +90,46 @@ func (u *UI) UseSettings(path string) {
 }
 
 // applySettings takes over what the settings say about the running UI.
+// The zoom only if it is remembered; otherwise it stays as it is.
 func (u *UI) applySettings() {
-	u.zoom.level = zoomLevelOf(u.st.s.Zoom)
+	if u.st.s.RememberZoom {
+		u.zoom.level = zoomLevelOf(u.st.s.Zoom)
+	}
 }
 
-// Window is the saved window state, for restoring it at start.
-func (u *UI) Window() config.Window { return u.st.s.Window }
+// saveZoom saves the zoom level when it changed and is remembered.
+func (u *UI) saveZoom() {
+	if pct := zoomPercent(u.zoom.level); u.st.s.RememberZoom && pct != u.st.s.Zoom {
+		u.st.s.Zoom = pct
+		u.st.save()
+	}
+}
 
-// SaveWindow saves the window state, e.g. when the window closes.
+// RestoreWindow is what to restore of the saved window state at start:
+// the state, and whether its size (with maximized) and its position apply.
+func (u *UI) RestoreWindow() (w config.Window, size, pos bool) {
+	s := &u.st.s
+	saved := s.Window.Width > 0
+	return s.Window, saved && s.RememberWindowSize, saved && s.RememberWindowPosition
+}
+
+// SaveWindow saves the window state when it closes, as far as it is
+// remembered.
 func (u *UI) SaveWindow(w config.Window) {
-	if w == u.st.s.Window {
+	s := &u.st.s
+	n := s.Window
+	if s.RememberWindowSize {
+		n.Width, n.Height, n.Maximized = w.Width, w.Height, w.Maximized
+	}
+	if s.RememberWindowPosition {
+		n.X, n.Y = w.X, w.Y
+		if n.Width <= 0 { // a position needs a size to be valid
+			n.Width, n.Height = w.Width, w.Height
+		}
+	}
+	if n == s.Window {
 		return
 	}
-	u.st.s.Window = w
+	s.Window = n
 	u.st.save()
 }

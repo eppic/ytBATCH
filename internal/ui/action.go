@@ -6,8 +6,6 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
-	"gioui.org/op"
-	"gioui.org/unit"
 )
 
 // action is the action menu for one link (ui/design.md section 7,
@@ -118,40 +116,30 @@ func (u *UI) updateAction(gtx layout.Context) {
 
 // Action menu layout, top to bottom: the link, the custom options if set,
 // the DOWNLOAD and OPTIONS FOR THIS LINK columns, Go Back, and the key
-// hints at the bottom.
+// hints at the bottom. The link stays at the top.
 func (u *UI) layoutAction(gtx layout.Context) layout.Dimensions {
-	return u.action.scroll.layout(gtx, u.actionContent)
-}
-
-func (u *UI) actionContent(gtx layout.Context) layout.Dimensions {
 	a := &u.action
-	padX, padTop, padBottom := gtx.Dp(paddingX(gtx)), gtx.Dp(8), gtx.Dp(screenPadBottom)
-	gap := unit.Dp(24)
-	cgtx := gtx
-	cgtx.Constraints = layout.Constraints{Max: image.Pt(max(gtx.Constraints.Max.X-2*padX, 0), 1<<24)}
-
-	secs := []section{{w: u.actionLink}}
-	if a.customOpts != "" {
-		secs = append(secs, section{w: u.actionCustom, gap: 14})
-	}
-	secs = append(secs,
-		section{w: u.actionColumns, tags: []event.Tag{
+	secs := []section{
+		{w: u.actionColumns, tags: []event.Tag{
 			&a.audio, &a.video, &a.list, &a.format, &a.playlist, &a.subs, &a.cookies, &a.custom,
 		}},
 		section{w: func(gtx layout.Context) layout.Dimensions {
 			return u.rowOutdent(gtx, &a.back, rowStyle{keys: []string{"B"}, label: "Go Back..."})
 		}, tags: []event.Tag{&a.back}},
-	)
-	y := stackSections(gtx, cgtx, &a.scroll, &a.lastFocus, padX, padTop, gap, secs)
+	}
+	return u.screenFrame(gtx, &a.scroll, &a.lastFocus, 8, 24, u.actionHeader, secs)
+}
 
-	m := op.Record(gtx.Ops)
-	hd := u.menuHints(cgtx)
-	hints := m.Stop()
-	hy := max(y+gtx.Dp(gap), gtx.Constraints.Min.Y-padBottom-hd.Size.Y)
-	off := op.Offset(image.Pt(padX, hy)).Push(gtx.Ops)
-	hints.Add(gtx.Ops)
-	off.Pop()
-	return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, hy+hd.Size.Y+padBottom)}
+// actionHeader is the link and, if set, the custom options below it.
+func (u *UI) actionHeader(gtx layout.Context) layout.Dimensions {
+	if u.action.customOpts == "" {
+		return u.actionLink(gtx)
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(u.actionLink),
+		layout.Rigid(layout.Spacer{Height: 14}.Layout),
+		layout.Rigid(u.actionCustom),
+	)
 }
 
 // actionLink is the small logo with the link, in quotes as in 2.9.3 and cut
