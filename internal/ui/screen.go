@@ -146,7 +146,7 @@ func (u *UI) updateStub(gtx layout.Context) {
 		gtx.Execute(key.FocusCmd{Tag: nil})
 	}
 	back := u.kb.hotkeys(gtx, []binding{{key: "B", p: &s.back}})
-	navigate(gtx, &u.kb, s.grid(), true)
+	navigate(gtx, &u.kb, s.grid(), true, nil)
 	u.kb.typed = ""
 	if s.back.update(gtx, &u.kb) || back {
 		u.show(s.from)

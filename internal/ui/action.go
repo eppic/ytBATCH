@@ -84,7 +84,7 @@ func (u *UI) updateAction(gtx layout.Context) {
 		{key: "O", p: &a.custom},
 		{key: "B", p: &a.back},
 	})
-	navigate(gtx, &u.kb, g, true)
+	navigate(gtx, &u.kb, g, true, nil)
 	u.kb.typed = ""
 
 	download := func(direct, withFormat screenID) func() {
@@ -138,7 +138,7 @@ func (u *UI) layoutAction(gtx layout.Context) layout.Dimensions {
 
 func (u *UI) actionContent(gtx layout.Context) layout.Dimensions {
 	a := &u.action
-	padX, padTop, padBottom := gtx.Dp(paddingX(gtx)), gtx.Dp(8), gtx.Dp(20)
+	padX, padTop, padBottom := gtx.Dp(paddingX(gtx)), gtx.Dp(8), gtx.Dp(screenPadBottom)
 	gap := unit.Dp(24)
 	cgtx := gtx
 	cgtx.Constraints = layout.Constraints{Max: image.Pt(max(gtx.Constraints.Max.X-2*padX, 0), 1<<24)}
@@ -158,7 +158,7 @@ func (u *UI) actionContent(gtx layout.Context) layout.Dimensions {
 	y := stackSections(gtx, cgtx, &a.scroll, &a.lastFocus, padX, padTop, gap, secs)
 
 	m := op.Record(gtx.Ops)
-	hd := u.menuHints(cgtx, true)
+	hd := u.menuHints(cgtx)
 	hints := m.Stop()
 	hy := max(y+gtx.Dp(gap), gtx.Constraints.Min.Y-padBottom-hd.Size.Y)
 	off := op.Offset(image.Pt(padX, hy)).Push(gtx.Ops)

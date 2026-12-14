@@ -290,3 +290,53 @@ func TestActionMouseHover(t *testing.T) {
 		t.Fatal("moving the mouse over a row did not take the highlight from the keyboard")
 	}
 }
+
+// On Home the link field keeps the focus, but the arrows still start from
+// the row under the mouse once it moved there.
+func TestHomeArrowsFromHoveredRow(t *testing.T) {
+	h := newUIHarness(t)
+	hm := &h.u.home
+	h.setText(testLink)
+	at := f32.Pt(100, 353) // Alt+L List All...
+	h.queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: at})
+	h.queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: at.Add(f32.Pt(1, 0))})
+	if !hm.list.click.Hovered() || !h.focused(&hm.field.editor) {
+		t.Fatal("test setup: the mouse is not over List All, or the field lost the focus")
+	}
+	h.tap(key.NameDownArrow, 0)
+	if !h.focused(&hm.prefs) {
+		t.Fatal("↓ did not start from the row under the mouse")
+	}
+	h.tap(key.NameRightArrow, 0)
+	if !h.focused(&hm.dir) {
+		t.Fatal("→ did not move to Open Download Directory")
+	}
+
+	// ← and → from the hovered row, while the field has the focus.
+	h.tap(key.NameUpArrow, 0)
+	h.tap(key.NameUpArrow, 0)
+	h.tap(key.NameUpArrow, 0)
+	h.tap(key.NameUpArrow, 0)
+	h.tap(key.NameUpArrow, 0)
+	if !h.focused(&hm.field.editor) {
+		t.Fatal("↑ did not reach the field")
+	}
+	h.queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: f32.Pt(100, 425)}) // Preferences
+	if !hm.prefs.click.Hovered() {
+		t.Fatal("test setup: the mouse is not over Preferences")
+	}
+	h.tap(key.NameRightArrow, 0)
+	if !h.focused(&hm.dir) {
+		t.Fatal("→ from the hovered Preferences did not move to Open Download Directory")
+	}
+
+	// Typing hides the hover again: ← then moves the caret.
+	h.queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: f32.Pt(101, 425)})
+	h.u.home.field.focus(layout.Context{Source: h.r.Source()})
+	h.frame()
+	h.queue(key.EditEvent{Text: "x"})
+	h.tap(key.NameLeftArrow, 0)
+	if !h.focused(&hm.field.editor) {
+		t.Fatal("← after typing left the field")
+	}
+}

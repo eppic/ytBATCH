@@ -252,10 +252,15 @@ type navGrid [][]event.Tag
 
 // navigate moves the focus with the arrow keys within the grid. Without
 // horizontal, ← and → are left alone, e.g. for the caret in a text field.
-// Without a focused element it starts from the row under the mouse, if
-// the mouse counts. Arrow keys hide the mouse hover until the mouse moves.
+// While the mouse counts and is over a row, the arrows start from that row,
+// even when field (a text field, or nil) has the focus; then ← and → move
+// between rows too. Arrow keys hide the mouse hover until the mouse moves.
 // Call it before the text field's Update.
-func navigate(gtx layout.Context, kb *keyboard, g navGrid, horizontal bool) {
+func navigate(gtx layout.Context, kb *keyboard, g navGrid, horizontal bool, field event.Tag) {
+	var hovered event.Tag
+	if kb.mouse {
+		hovered = g.hovered()
+	}
 	filters := []event.Filter{
 		key.Filter{Name: key.NameUpArrow},
 		key.Filter{Name: key.NameDownArrow},
@@ -264,6 +269,12 @@ func navigate(gtx layout.Context, kb *keyboard, g navGrid, horizontal bool) {
 		filters = append(filters,
 			key.Filter{Name: key.NameLeftArrow},
 			key.Filter{Name: key.NameRightArrow})
+	}
+	if hovered != nil && field != nil {
+		// Read before the field, which takes the arrows for its caret.
+		for _, n := range []key.Name{key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow} {
+			filters = append(filters, key.Filter{Focus: field, Name: n})
+		}
 	}
 	for {
 		e, ok := gtx.Event(filters...)
@@ -275,8 +286,9 @@ func navigate(gtx layout.Context, kb *keyboard, g navGrid, horizontal bool) {
 			continue
 		}
 		cur := focusedIn(gtx, g)
-		if cur == nil && kb.mouse {
-			cur = g.hovered()
+		if hovered != nil {
+			cur = hovered
+			hovered = nil
 		}
 		kb.mouse = false
 		if next := g.move(cur, ke.Name); next != nil {

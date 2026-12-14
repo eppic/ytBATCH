@@ -74,7 +74,7 @@ func (u *UI) updateHome(gtx layout.Context) {
 		}
 	}
 
-	navigate(gtx, &u.kb, h.grid(f.hasText()), !gtx.Focused(&f.editor))
+	navigate(gtx, &u.kb, h.grid(f.hasText()), !gtx.Focused(&f.editor), &f.editor)
 	f.update(gtx, &u.kb)
 
 	// Alt+P and Alt+D are hidden extras. Plain letters go into the field.
@@ -191,7 +191,7 @@ func (u *UI) layoutHome(gtx layout.Context) layout.Dimensions {
 // the window, so the hints can sit at the bottom.
 func (u *UI) homeContent(gtx layout.Context) layout.Dimensions {
 	h := &u.home
-	padX, padTop, padBottom := gtx.Dp(paddingX(gtx)), gtx.Dp(4), gtx.Dp(16)
+	padX, padTop, padBottom := gtx.Dp(paddingX(gtx)), gtx.Dp(4), gtx.Dp(screenPadBottom)
 	gap := unit.Dp(20)
 	cgtx := gtx
 	cgtx.Constraints = layout.Constraints{Max: image.Pt(max(gtx.Constraints.Max.X-2*padX, 0), 1<<24)}
@@ -205,7 +205,7 @@ func (u *UI) homeContent(gtx layout.Context) layout.Dimensions {
 
 	// The hints sit at the bottom, or below the rest if it is taller.
 	m := op.Record(gtx.Ops)
-	hd := u.menuHints(cgtx, false)
+	hd := u.menuHints(cgtx)
 	hints := m.Stop()
 	hy := max(y+gtx.Dp(gap), gtx.Constraints.Min.Y-padBottom-hd.Size.Y)
 	off := op.Offset(image.Pt(padX, hy)).Push(gtx.Ops)
@@ -357,21 +357,17 @@ func (u *UI) homeMore(gtx layout.Context) layout.Dimensions {
 	})
 }
 
-// menuHints is the line of key hints at the bottom of a screen. With
-// columns, ← and → move too. The Esc hint always says "cancel", also where
-// Esc goes back (user, 2026-12-14).
-func (u *UI) menuHints(gtx layout.Context, columns bool) layout.Dimensions {
+// menuHints is the line of key hints at the bottom of a screen. It is the
+// same on every screen; the Esc hint always says "cancel", also where Esc
+// goes back (user, 2026-12-14).
+func (u *UI) menuHints(gtx layout.Context) layout.Dimensions {
 	text := func(s string) layout.Widget {
 		return func(gtx layout.Context) layout.Dimensions {
 			return label(gtx, u.shaper, textStyle{Size: 11, Color: colMuted}, s)
 		}
 	}
-	move := []layout.Widget{u.smallCap("↑"), u.smallCap("↓")}
-	if columns {
-		move = append(move, u.smallCap("←"), u.smallCap("→"))
-	}
 	return flow(gtx, 18, 6,
-		u.hint(4, append(move, text("move"))...),
+		u.hint(4, u.smallCap("↑"), u.smallCap("↓"), u.smallCap("←"), u.smallCap("→"), text("move")),
 		u.hint(4, u.smallCap("Space"), text("select")),
 		u.hint(4, u.smallCap("Esc"), text("cancel")),
 	)

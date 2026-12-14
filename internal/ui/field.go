@@ -156,8 +156,12 @@ func (f *linkField) update(gtx layout.Context, kb *keyboard) {
 	// frame then draws the new text: the hint and the rows below the field
 	// do not lag behind.
 	for {
-		if _, ok := f.editor.Update(gtx); !ok {
+		e, ok := f.editor.Update(gtx)
+		if !ok {
 			break
+		}
+		if _, typed := e.(widget.ChangeEvent); typed {
+			kb.mouse = false // typing hides the mouse hover, like a key
 		}
 	}
 	for {

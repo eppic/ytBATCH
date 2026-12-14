@@ -29,6 +29,7 @@ const (
 	contentPaddingX  unit.Dp = 40
 	narrowPaddingX   unit.Dp = 20  // below narrowWidth, e.g. on tiling window managers
 	narrowWidth      unit.Dp = 480 // window width below the minimum size
+	screenPadBottom  unit.Dp = 16  // below the key hints, the same on every screen
 	logoSizeHome     unit.Dp = 56
 	logoSizeSmall    unit.Dp = 28 // next to the link in the action menu
 	defaultWinWidth  unit.Dp = 880
