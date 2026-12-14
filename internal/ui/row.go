@@ -70,7 +70,7 @@ func (u *UI) row(gtx layout.Context, p *press, st rowStyle) layout.Dimensions {
 			vc = colHeading
 		}
 		children = append(children,
-			layout.Rigid(layout.Spacer{Width: 16}.Layout),
+			layout.Rigid(layout.Spacer{Width: 10}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return label(gtx, u.shaper, textStyle{Size: st.text, Color: vc}, st.value)
 			}))
@@ -165,4 +165,14 @@ func (u *UI) rowOutdent(gtx layout.Context, p *press, st rowStyle) layout.Dimens
 	return outdent(gtx, func(gtx layout.Context) layout.Dimensions {
 		return u.row(gtx, p, st)
 	})
+}
+
+// rowWidth is the width row st needs, without filling the space it gets.
+func (u *UI) rowWidth(gtx layout.Context, st rowStyle) int {
+	st.fill = false
+	gtx.Constraints = layout.Constraints{Max: image.Pt(1<<20, 1<<20)}
+	m := op.Record(gtx.Ops)
+	d := u.row(gtx, new(press), st)
+	m.Stop()
+	return d.Size.X
 }

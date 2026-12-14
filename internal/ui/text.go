@@ -14,6 +14,7 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/text"
 	"gioui.org/unit"
+	"gioui.org/widget"
 	"golang.org/x/image/math/fixed"
 
 	"github.com/eppic/ytBATCH/internal/assets"
@@ -111,6 +112,15 @@ func label(gtx layout.Context, sh *text.Shaper, st textStyle, s string) layout.D
 	t.Pop()
 
 	return layout.Dimensions{Size: size, Baseline: descent}
+}
+
+// paragraph draws text that wraps at word boundaries.
+func paragraph(gtx layout.Context, sh *text.Shaper, st textStyle, s string) layout.Dimensions {
+	m := op.Record(gtx.Ops)
+	paint.ColorOp{Color: st.Color}.Add(gtx.Ops)
+	material := m.Stop()
+	gtx.Constraints.Min = image.Point{}
+	return widget.Label{}.Layout(gtx, sh, font.Font{Typeface: typeface, Weight: st.Weight}, st.Size, s, material)
 }
 
 func fixedToFloat(i fixed.Int26_6) float32 {

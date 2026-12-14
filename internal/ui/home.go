@@ -114,7 +114,11 @@ func (u *UI) updateHome(gtx layout.Context) {
 			if link != f.editor.Text() {
 				f.editor.SetText(link)
 			}
-			u.show(s)
+			if s == scrAction {
+				u.openAction(link)
+			} else {
+				u.show(s)
+			}
 		}
 	}
 	var run func()
@@ -188,45 +192,22 @@ func (u *UI) layoutHome(gtx layout.Context) layout.Dimensions {
 func (u *UI) homeContent(gtx layout.Context) layout.Dimensions {
 	h := &u.home
 	padX, padTop, padBottom := gtx.Dp(paddingX(gtx)), gtx.Dp(4), gtx.Dp(16)
-	gap := gtx.Dp(20)
+	gap := unit.Dp(20)
 	cgtx := gtx
 	cgtx.Constraints = layout.Constraints{Max: image.Pt(max(gtx.Constraints.Max.X-2*padX, 0), 1<<24)}
 
-	sections := []struct {
-		w    layout.Widget
-		tags []event.Tag
-	}{
-		{u.layoutHeader, nil},
-		{u.homeLink, []event.Tag{&h.field.editor, &h.field.clear, &h.field.paste, &h.action}},
-		{u.homeDownload, []event.Tag{&h.audio, &h.video, &h.list}},
-		{u.homeMore, []event.Tag{&h.prefs, &h.dir}},
-	}
-	y := padTop
-	for i, s := range sections {
-		if i > 0 {
-			y += gap
-		}
-		m := op.Record(gtx.Ops)
-		d := s.w(cgtx)
-		call := m.Stop()
-		off := op.Offset(image.Pt(padX, y)).Push(gtx.Ops)
-		call.Add(gtx.Ops)
-		off.Pop()
-		// Keep the element that just got the focus in view.
-		for _, t := range s.tags {
-			if gtx.Focused(t) && t != h.lastFocus {
-				h.lastFocus = t
-				h.scroll.show(y, y+d.Size.Y)
-			}
-		}
-		y += d.Size.Y
-	}
+	y := stackSections(gtx, cgtx, &h.scroll, &h.lastFocus, padX, padTop, gap, []section{
+		{w: u.layoutHeader},
+		{w: u.homeLink, tags: []event.Tag{&h.field.editor, &h.field.clear, &h.field.paste, &h.action}},
+		{w: u.homeDownload, tags: []event.Tag{&h.audio, &h.video, &h.list}},
+		{w: u.homeMore, tags: []event.Tag{&h.prefs, &h.dir}},
+	})
 
 	// The hints sit at the bottom, or below the rest if it is taller.
 	m := op.Record(gtx.Ops)
-	hd := u.homeHints(cgtx)
+	hd := u.menuHints(cgtx, false, "cancel")
 	hints := m.Stop()
-	hy := max(y+gap, gtx.Constraints.Min.Y-padBottom-hd.Size.Y)
+	hy := max(y+gtx.Dp(gap), gtx.Constraints.Min.Y-padBottom-hd.Size.Y)
 	off := op.Offset(image.Pt(padX, hy)).Push(gtx.Ops)
 	hints.Add(gtx.Ops)
 	off.Pop()
@@ -353,9 +334,9 @@ func (u *UI) homeDownload(gtx layout.Context) layout.Dimensions {
 			return label(gtx, u.shaper, textStyle{Size: 11, Color: colMuted, Tracking: 1}, "DOWNLOAD NOW")
 		}),
 		layout.Rigid(layout.Spacer{Height: 4}.Layout),
-		row(&h.audio, "A", "Audio", "mp3"),
+		row(&h.audio, "A", "Audio", defaultAudioFormat),
 		layout.Rigid(layout.Spacer{Height: 2}.Layout),
-		row(&h.video, "V", "Video", "mp4"),
+		row(&h.video, "V", "Video", defaultVideoFormat),
 		layout.Rigid(layout.Spacer{Height: 2}.Layout),
 		row(&h.list, "L", "List All...", ""),
 	)
@@ -376,17 +357,22 @@ func (u *UI) homeMore(gtx layout.Context) layout.Dimensions {
 	})
 }
 
-// homeHints is the line of key hints at the bottom.
-func (u *UI) homeHints(gtx layout.Context) layout.Dimensions {
+// menuHints is the line of key hints at the bottom of a screen. With
+// columns, ← and → move too. esc says what Esc does.
+func (u *UI) menuHints(gtx layout.Context, columns bool, esc string) layout.Dimensions {
 	text := func(s string) layout.Widget {
 		return func(gtx layout.Context) layout.Dimensions {
 			return label(gtx, u.shaper, textStyle{Size: 11, Color: colMuted}, s)
 		}
 	}
+	move := []layout.Widget{u.smallCap("↑"), u.smallCap("↓")}
+	if columns {
+		move = append(move, u.smallCap("←"), u.smallCap("→"))
+	}
 	return flow(gtx, 18, 6,
-		u.hint(4, u.smallCap("↑"), u.smallCap("↓"), text("move")),
+		u.hint(4, append(move, text("move"))...),
 		u.hint(4, u.smallCap("Space"), text("select")),
-		u.hint(4, u.smallCap("Esc"), text("cancel")),
+		u.hint(4, u.smallCap("Esc"), text(esc)),
 	)
 }
 

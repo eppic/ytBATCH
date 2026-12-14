@@ -1,0 +1,218 @@
+package ui
+
+import (
+	"image"
+	"math"
+	"strings"
+	"testing"
+	"time"
+
+	"gioui.org/io/input"
+	"gioui.org/io/key"
+	"gioui.org/io/system"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+)
+
+// toAction opens the action menu for testLink from Home.
+func (h *uiHarness) toAction() {
+	h.t.Helper()
+	h.setText(testLink)
+	h.tap(key.NameReturn, 0)
+	if h.u.cur != scrAction {
+		h.t.Fatalf("Enter on a link opened %q", h.u.cur.title())
+	}
+}
+
+func TestActionShowsTheLink(t *testing.T) {
+	h := newUIHarness(t)
+	h.setText(`"www.youtube.com/watch?v=dQw4w9WgXcQ"`)
+	h.tap(key.NameReturn, 0)
+	if h.u.cur != scrAction {
+		t.Fatalf("on %q", h.u.cur.title())
+	}
+	if got := h.u.action.link; got != "www.youtube.com/watch?v=dQw4w9WgXcQ" {
+		t.Fatalf("link %q", got)
+	}
+	if got := h.u.Title(); !strings.HasPrefix(got, "Enter Action - ytBATCH ") {
+		t.Fatalf("title %q", got)
+	}
+}
+
+func TestActionToggles(t *testing.T) {
+	h := newUIHarness(t)
+	h.toAction()
+	a := &h.u.action
+	for _, tt := range []struct {
+		key key.Name
+		on  *bool
+	}{
+		{"F", &a.changeFormat},
+		{"P", &a.playlistOn},
+		{"S", &a.subsOn},
+		{"C", &a.cookiesOn},
+	} {
+		h.queue(key.Event{Name: tt.key, State: key.Press})
+		if *tt.on {
+			t.Fatalf("%s acted on key down", tt.key)
+		}
+		h.queue(key.Event{Name: tt.key, State: key.Release})
+		if !*tt.on {
+			t.Fatalf("%s did not switch on", tt.key)
+		}
+		// Esc while the key is down cancels it.
+		h.queue(key.Event{Name: tt.key, State: key.Press})
+		h.tap(key.NameEscape, 0)
+		h.queue(key.Event{Name: tt.key, State: key.Release})
+		if !*tt.on || h.u.cur != scrAction {
+			t.Fatalf("%s + Esc: on %v, screen %q", tt.key, *tt.on, h.u.cur.title())
+		}
+		h.tap(tt.key, 0)
+		if *tt.on {
+			t.Fatalf("%s did not switch off", tt.key)
+		}
+	}
+	h.tap("A", key.ModAlt)
+	if h.u.cur != scrAction {
+		t.Fatal("Alt+A acted in the action menu")
+	}
+}
+
+// Every link starts with the options off; coming back from a screen opened
+// from the menu keeps them.
+func TestActionOptionsPerLink(t *testing.T) {
+	h := newUIHarness(t)
+	h.toAction()
+	h.tap("P", 0)
+	h.tap("L", 0)
+	if h.u.cur != scrListAll {
+		t.Fatalf("L opened %q", h.u.cur.title())
+	}
+	h.tap("B", 0)
+	if h.u.cur != scrAction || !h.u.action.playlistOn {
+		t.Fatalf("back from List All: screen %q, playlist %v", h.u.cur.title(), h.u.action.playlistOn)
+	}
+	h.tap("B", 0)
+	if h.u.cur != scrHome || h.text() != testLink || !h.focused(&h.u.home.field.editor) {
+		t.Fatalf("B: screen %q, text %q", h.u.cur.title(), h.text())
+	}
+	h.tap(key.NameReturn, 0)
+	if h.u.cur != scrAction || h.u.action.playlistOn {
+		t.Fatal("the options of the last link are still set")
+	}
+	h.tap(key.NameEscape, 0)
+	if h.u.cur != scrHome || h.text() != testLink {
+		t.Fatalf("Esc: screen %q, text %q", h.u.cur.title(), h.text())
+	}
+}
+
+func TestActionOpensScreens(t *testing.T) {
+	for _, tt := range []struct {
+		keys []key.Name
+		want screenID
+	}{
+		{[]key.Name{"A"}, scrDownloadAudio},
+		{[]key.Name{"V"}, scrDownloadVideo},
+		{[]key.Name{"F", "A"}, scrAudioFormat},
+		{[]key.Name{"F", "V"}, scrVideoFormat},
+		{[]key.Name{"L"}, scrListAll},
+		{[]key.Name{"O"}, scrCustomOptions},
+	} {
+		h := newUIHarness(t)
+		h.toAction()
+		for _, k := range tt.keys {
+			h.tap(k, 0)
+		}
+		if h.u.cur != tt.want {
+			t.Errorf("%v opened %q, want %q", tt.keys, h.u.cur.title(), tt.want.title())
+			continue
+		}
+		h.tap(key.NameEscape, 0)
+		if h.u.cur != scrAction {
+			t.Errorf("%v: Esc went to %q", tt.keys, h.u.cur.title())
+		}
+	}
+}
+
+func TestActionArrows(t *testing.T) {
+	h := newUIHarness(t)
+	h.toAction()
+	a := &h.u.action
+	h.tap(key.NameDownArrow, 0)
+	if !h.focused(&a.audio) {
+		t.Fatal("↓ did not focus Audio")
+	}
+	h.tap(key.NameRightArrow, 0)
+	if !h.focused(&a.playlist) {
+		t.Fatal("→ did not move to Playlist")
+	}
+	h.tap(key.NameSpace, 0)
+	if !a.playlistOn {
+		t.Fatal("Space did not switch Playlist on")
+	}
+	for range 3 {
+		h.tap(key.NameDownArrow, 0)
+	}
+	if !h.focused(&a.custom) {
+		t.Fatal("↓↓↓ did not reach Add Custom Options")
+	}
+	h.tap(key.NameLeftArrow, 0)
+	if !h.focused(&a.format) {
+		t.Fatal("← did not move to Change Format")
+	}
+	h.tap(key.NameDownArrow, 0)
+	if !h.focused(&a.back) {
+		t.Fatal("↓ did not reach Go Back")
+	}
+	h.tap(key.NameUpArrow, 0)
+	h.tap(key.NameUpArrow, 0)
+	h.tap(key.NameReturn, 0)
+	if h.u.cur != scrListAll {
+		t.Fatalf("Enter on List All opened %q", h.u.cur.title())
+	}
+	h.tap("B", 0)
+	if !h.focused(&a.list) {
+		t.Fatal("coming back did not restore the focus")
+	}
+}
+
+// actionHeight is the height the action menu needs at a window width of
+// w px, without stretching to the window.
+func actionHeight(u *UI, w int, metric unit.Metric) int {
+	var r input.Router
+	var ops op.Ops
+	gtx := layout.Context{
+		Ops:         &ops,
+		Source:      r.Source(),
+		Metric:      metric,
+		Constraints: layout.Constraints{Min: image.Pt(w, 0), Max: image.Pt(w, 1<<24)},
+		Now:         time.Now(),
+	}
+	return u.actionContent(gtx).Size.Y
+}
+
+// The minimum window size shows the whole action menu, with all lines that
+// can appear, at every zoom level and display scale.
+func TestMinSizeFitsAction(t *testing.T) {
+	u := New(func(system.Action) {})
+	u.openAction(testLink)
+	u.action.subsOn = true
+	u.action.customOpts = "--embed-chapters --sponsorblock-remove all"
+	for _, scale := range []float32{1, 1.25, 1.5, 1.75, 2} {
+		for lvl := -zoomDefault; lvl < len(zoomLevels)-zoomDefault; lvl++ {
+			u.zoom.level = lvl
+			mw, mh := u.MinSize()
+			px := func(dp unit.Dp) int { return int(math.Round(float64(float32(dp) * scale))) }
+			w, h := px(mw), px(mh)-px(titleBarHeight)
+			f := u.zoom.factor()
+			need := actionHeight(u, w, unit.Metric{PxPerDp: scale * f, PxPerSp: scale * f})
+			if need > h {
+				t.Errorf("scale %.2f, zoom %.0f %%: the action menu needs %d px, the minimum window has %d", scale, f*100, need, h)
+			}
+			if lvl == 0 && scale == 1 {
+				t.Logf("the action menu needs %d of %d dp", need, h)
+			}
+		}
+	}
+}

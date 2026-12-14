@@ -28,9 +28,10 @@ type UI struct {
 	title titleBar
 	logo  *logo
 
-	cur  screenID
-	home home
-	stub stub
+	cur    screenID
+	home   home
+	action action
+	stub   stub
 }
 
 // New returns the UI. perform carries out window actions such as

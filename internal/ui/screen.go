@@ -17,6 +17,9 @@ const (
 	scrDownloadAudio
 	scrDownloadVideo
 	scrPreferences
+	scrAudioFormat // format menus, before a download with Change Format TRUE
+	scrVideoFormat
+	scrCustomOptions // the custom options prompt of the action menu
 )
 
 // title is the screen's name, as in 2.9.3. It shows in the title bar
@@ -27,25 +30,44 @@ func (s screenID) title() string {
 		return "Enter Action"
 	case scrListAll:
 		return "Choose Format"
-	case scrDownloadAudio:
+	case scrDownloadAudio, scrAudioFormat:
 		return "Download Audio"
-	case scrDownloadVideo:
+	case scrDownloadVideo, scrVideoFormat:
 		return "Download Video"
+	case scrCustomOptions:
+		return "Add Custom Options"
 	case scrPreferences:
 		return "Preferences"
 	}
 	return "Enter Link"
 }
 
+// stubNote says what a stub stands in for.
+func (s screenID) stubNote() string {
+	switch s {
+	case scrAudioFormat:
+		return "The audio format menu is built in a later step."
+	case scrVideoFormat:
+		return "The video format menu is built in a later step."
+	case scrCustomOptions:
+		return "The custom options prompt is built in a later step."
+	}
+	return "This screen is built in a later step."
+}
+
 // show switches to screen s.
 func (u *UI) show(s screenID) {
+	prev := u.cur
 	u.cur = s
 	u.kb.reset()
 	switch s {
 	case scrHome:
 		u.home.enter = true
+	case scrAction:
+		u.action.enter = true
 	default:
 		u.stub.enter = true
+		u.stub.from = prev
 	}
 }
 
@@ -57,6 +79,8 @@ func (u *UI) update(gtx layout.Context) {
 		switch s {
 		case scrHome:
 			u.updateHome(gtx)
+		case scrAction:
+			u.updateAction(gtx)
 		default:
 			u.updateStub(gtx)
 		}
@@ -70,6 +94,8 @@ func (u *UI) layoutScreen(gtx layout.Context) layout.Dimensions {
 	switch u.cur {
 	case scrHome:
 		return u.layoutHome(gtx)
+	case scrAction:
+		return u.layoutAction(gtx)
 	default:
 		return u.layoutStub(gtx)
 	}
@@ -87,6 +113,7 @@ func paddingX(gtx layout.Context) unit.Dp {
 
 // stub stands in for the screens that later steps build.
 type stub struct {
+	from   screenID // Go Back returns there
 	back   press
 	enter  bool
 	scroll scroller
@@ -103,7 +130,7 @@ func (u *UI) updateStub(gtx layout.Context) {
 	navigate(gtx, navGrid{{&s.back}}, true)
 	u.kb.typed = ""
 	if s.back.update(gtx, &u.kb) || back {
-		u.show(scrHome)
+		u.show(s.from)
 	}
 }
 
@@ -119,7 +146,7 @@ func (u *UI) layoutStub(gtx layout.Context) layout.Dimensions {
 					}),
 					layout.Rigid(layout.Spacer{Height: 12}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return label(gtx, u.shaper, textStyle{Size: 13, Color: colMuted}, "This screen is built in a later step.")
+						return label(gtx, u.shaper, textStyle{Size: 13, Color: colMuted}, u.cur.stubNote())
 					}),
 					layout.Rigid(layout.Spacer{Height: 20}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {

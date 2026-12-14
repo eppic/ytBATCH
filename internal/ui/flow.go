@@ -4,6 +4,7 @@ import (
 	"image"
 
 	"gioui.org/gesture"
+	"gioui.org/io/event"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -104,4 +105,42 @@ func (s *scroller) layout(gtx layout.Context, w layout.Widget) layout.Dimensions
 	call.Add(gtx.Ops)
 	off.Pop()
 	return layout.Dimensions{Size: view}
+}
+
+// section is a part of a screen. tags are its elements that take the
+// keyboard focus: when one of them gets it, the screen scrolls the section
+// into view.
+type section struct {
+	w    layout.Widget
+	tags []event.Tag
+	gap  unit.Dp // space above it; 0 means the screen's gap
+}
+
+// stackSections lays out secs top to bottom with cgtx, starting at (x, y)
+// px, and returns the y below the last one. last remembers the focused
+// element, so a section is only scrolled into view when the focus moves.
+func stackSections(gtx, cgtx layout.Context, s *scroller, last *event.Tag, x, y int, gap unit.Dp, secs []section) int {
+	for i, sec := range secs {
+		if i > 0 {
+			g := sec.gap
+			if g == 0 {
+				g = gap
+			}
+			y += gtx.Dp(g)
+		}
+		m := op.Record(gtx.Ops)
+		d := sec.w(cgtx)
+		call := m.Stop()
+		off := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
+		call.Add(gtx.Ops)
+		off.Pop()
+		for _, t := range sec.tags {
+			if gtx.Focused(t) && t != *last {
+				*last = t
+				s.show(y, y+d.Size.Y)
+			}
+		}
+		y += d.Size.Y
+	}
+	return y
 }

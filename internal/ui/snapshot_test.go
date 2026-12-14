@@ -187,3 +187,34 @@ func TestHomeSheet(t *testing.T) {
 		})
 	}
 }
+
+// TestActionSheet draws the action menu as in the design's Action artboard:
+// plain, with options set and a focused row, and in small windows.
+func TestActionSheet(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		w, h    int
+		scale   float32
+		options bool
+	}{
+		{"action", 880, 600, 1, false},
+		{"action-options", 880, 600, 1, true},
+		{"action-150", 880, 600, 1.5, true},
+		{"action-small", 560, 520, 1, true},
+		{"action-narrow", 400, 320, 1, true},
+	} {
+		u := New(func(system.Action) {})
+		u.openAction(testLink + "&list=PL8aB3")
+		if tt.options {
+			a := &u.action
+			a.changeFormat, a.subsOn, a.cookiesOn = true, true, true
+			a.customOpts = "--embed-chapters --sponsorblock-remove all"
+		}
+		snapshotFrames(t, tt.name, tt.w, tt.h, tt.scale, 3, func(gtx layout.Context, frame int) {
+			if frame == 1 && tt.options {
+				gtx.Execute(key.FocusCmd{Tag: &u.action.subs})
+			}
+			u.Layout(gtx)
+		})
+	}
+}

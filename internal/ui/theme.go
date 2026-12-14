@@ -30,6 +30,7 @@ const (
 	narrowPaddingX   unit.Dp = 20  // below narrowWidth, e.g. on tiling window managers
 	narrowWidth      unit.Dp = 480 // window width below the minimum size
 	logoSizeHome     unit.Dp = 56
+	logoSizeSmall    unit.Dp = 28 // next to the link in the action menu
 	defaultWinWidth  unit.Dp = 880
 	defaultWinHeight unit.Dp = 600
 	minWinWidth      unit.Dp = 560
