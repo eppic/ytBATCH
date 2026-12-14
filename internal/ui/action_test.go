@@ -163,11 +163,11 @@ func TestActionArrows(t *testing.T) {
 	if !h.focused(&a.format) {
 		t.Fatal("← did not move to Change Format")
 	}
+	// Go Back is in the key hints, not a row: ↓ stays on the last row.
 	h.tap(key.NameDownArrow, 0)
-	if !h.focused(&a.back) {
-		t.Fatal("↓ did not reach Go Back")
+	if !h.focused(&a.format) {
+		t.Fatal("↓ left the last row")
 	}
-	h.tap(key.NameUpArrow, 0)
 	h.tap(key.NameUpArrow, 0)
 	h.tap(key.NameReturn, 0)
 	if h.u.cur != scrListAll {

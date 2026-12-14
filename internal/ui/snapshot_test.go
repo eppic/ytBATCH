@@ -241,12 +241,12 @@ func TestPrefsSheet(t *testing.T) {
 			u.Layout(gtx)
 		})
 	}
-	// Scrolled to Go Back, with the scroll bar showing.
+	// Scrolled to the end of the left column, with the scroll bar showing.
 	u := New(func(system.Action) {})
 	u.show(scrPreferences)
 	snapshotFrames(t, "prefs-scrolled", 560, 520, 1, 4, func(gtx layout.Context, frame int) {
 		if frame == 1 {
-			gtx.Execute(key.FocusCmd{Tag: &u.prefs.back})
+			gtx.Execute(key.FocusCmd{Tag: &u.prefs.openGitHub})
 		}
 		u.Layout(gtx)
 	})

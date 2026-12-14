@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image"
 	"os"
 	"path/filepath"
 	"strings"
@@ -165,12 +166,8 @@ func TestPrefsArrows(t *testing.T) {
 		t.Fatal("↓ did not go on into Advanced")
 	}
 	h.tap(key.NameDownArrow, 0)
-	if !h.focused(&p.back) {
-		t.Fatal("↓ from the end of the right column did not reach Go Back")
-	}
-	h.tap(key.NameUpArrow, 0)
-	if !h.focused(&p.openGitHub) {
-		t.Fatal("↑ from Go Back did not reach the end of the left column")
+	if !h.focused(&p.window) {
+		t.Fatal("↓ left the last row of the right column")
 	}
 }
 
@@ -228,19 +225,20 @@ func TestRemember(t *testing.T) {
 	}
 }
 
-// The heading, Go Back and the key hints stay; only the part between them scrolls,
+// The heading and the key hints stay; only the part between them scrolls,
 // to the focused row and with the wheel anywhere on the screen.
 func TestPrefsScrolls(t *testing.T) {
 	h := newUIHarness(t)
+	h.size = image.Pt(880, 420)
 	h.toPrefs()
 	p := &h.u.prefs
-	if p.scroll.need <= 600-int(titleBarHeight) {
-		t.Skipf("Preferences fits into 880×600 (%d px)", p.scroll.need)
+	if p.scroll.need <= h.size.Y-int(titleBarHeight) {
+		t.Fatalf("Preferences fits into %v (%d px)", h.size, p.scroll.need)
 	}
 	for range 11 {
 		h.tap(key.NameDownArrow, 0)
 	}
-	// The last row of the left column is cut at the bottom of 880×600.
+	// The last row of the left column is below the window.
 	if !h.focused(&p.openGitHub) || p.scroll.off == 0 {
 		t.Fatalf("last row focused %v, offset %d", h.focused(&p.openGitHub), p.scroll.off)
 	}
@@ -248,14 +246,6 @@ func TestPrefsScrolls(t *testing.T) {
 	h.tap(key.NameUpArrow, 0)
 	if p.scroll.off == 0 {
 		t.Fatal("going up a row scrolled back to the top: it scrolls to the section, not the row")
-	}
-	h.tap(key.NameDownArrow, 0)
-	h.tap(key.NameDownArrow, 0)
-	// Go Back stays in the window, above the hints, and needs no scrolling.
-	off := p.scroll.off
-	h.tap(key.NameDownArrow, 0)
-	if !h.focused(&p.back) || p.scroll.off != off {
-		t.Fatalf("Go Back focused %v, offset %d → %d", h.focused(&p.back), off, p.scroll.off)
 	}
 	// The wheel over the heading scrolls back up.
 	at := f32.Pt(400, float32(titleBarHeight)+10)
@@ -274,5 +264,31 @@ func TestToggleWidth(t *testing.T) {
 	off := h.u.rowWidth(gtx, toggleRow("O", "Open Containing Folder after Download...", false))
 	if on != off {
 		t.Fatalf("TRUE %d px, FALSE %d px", on, off)
+	}
+}
+
+// Backspace goes back like B and Esc, on every screen with Go Back.
+func TestBackspaceGoesBack(t *testing.T) {
+	h := newUIHarness(t)
+	h.toPrefs()
+	h.tap("Z", 0) // Remember Window and Zoom
+	h.tap("U", 0) // nothing there; stays
+	h.tap(key.NameDeleteBackward, 0)
+	if h.u.cur != scrPreferences {
+		t.Fatalf("Backspace in Remember went to %q", h.u.screenTitle())
+	}
+	h.tap("U", 0) // a placeholder
+	h.tap(key.NameDeleteBackward, 0)
+	if h.u.cur != scrPreferences {
+		t.Fatalf("Backspace on a placeholder went to %q", h.u.screenTitle())
+	}
+	h.tap(key.NameDeleteBackward, 0)
+	if h.u.cur != scrHome {
+		t.Fatalf("Backspace in Preferences went to %q", h.u.screenTitle())
+	}
+	h.toAction()
+	h.tap(key.NameDeleteBackward, 0)
+	if h.u.cur != scrHome {
+		t.Fatalf("Backspace in the action menu went to %q", h.u.screenTitle())
 	}
 }

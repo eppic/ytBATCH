@@ -25,7 +25,7 @@ type remember struct {
 }
 
 func (r *remember) grid() navGrid {
-	return columnsGrid(true, []*press{&r.zoom, &r.size, &r.pos}, nil, &r.back)
+	return columnsGrid(true, []*press{&r.zoom, &r.size, &r.pos}, nil)
 }
 
 func (u *UI) updateRemember(gtx layout.Context) {
@@ -55,10 +55,11 @@ func (u *UI) updateRemember(gtx layout.Context) {
 		{"P", &r.pos, toggle(&s.RememberWindowPosition)},
 		{"B", &r.back, func() { u.show(scrPreferences) }},
 	}
-	bindings := make([]binding, len(actions))
+	bindings := make([]binding, len(actions), len(actions)+1)
 	for i, a := range actions {
 		bindings[i] = binding{key: a.key, p: a.p}
 	}
+	bindings = append(bindings, binding{key: key.NameDeleteBackward, p: &r.back})
 	back := u.kb.hotkeys(gtx, bindings)
 	navigate(gtx, &u.kb, g, true, nil)
 	u.kb.typed = ""
@@ -98,7 +99,7 @@ func (u *UI) layoutRemember(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Max.X = min(w, max(w/2, gtx.Dp(400)))
 			return u.menuGroups(gtx, []menuCol{col})
 		}, tags: []event.Tag{&r.zoom, &r.size, &r.pos}},
-	}, u.goBack(&r.back, 0))
+	}, &r.back)
 }
 
 // rememberText is the hint below "Remember Window and Zoom..." in

@@ -340,18 +340,45 @@ func (u *UI) homeMore(gtx layout.Context) layout.Dimensions {
 
 // menuHints is the line of key hints at the bottom of a screen. It is the
 // same on every screen; the Esc hint always says "cancel", also where Esc
-// goes back (user, 2026-12-14).
-func (u *UI) menuHints(gtx layout.Context) layout.Dimensions {
+// goes back (user, 2026-12-14). Screens with Go Back show it there too, as
+// "[B] go back", which the mouse can click (user, 2026-12-14); back is nil
+// where there is none.
+func (u *UI) menuHints(gtx layout.Context, back *press) layout.Dimensions {
 	text := func(s string) layout.Widget {
 		return func(gtx layout.Context) layout.Dimensions {
 			return label(gtx, u.shaper, textStyle{Size: 11, Color: colMuted}, s)
 		}
 	}
-	return flow(gtx, 18, 6,
+	items := []layout.Widget{
 		u.hint(4, u.smallCap("↑"), u.smallCap("↓"), u.smallCap("←"), u.smallCap("→"), text("move")),
 		u.hint(4, u.smallCap("Space"), text("select")),
-		u.hint(4, u.smallCap("Esc"), text("cancel")),
-	)
+	}
+	if back != nil {
+		items = append(items, u.backHint(back))
+	}
+	items = append(items, u.hint(4, u.smallCap("Esc"), text("cancel")))
+	return flow(gtx, 18, 6, items...)
+}
+
+// backHint is "[B] go back" in the key hints. The mouse can click it; its
+// cap sinks while B or Backspace is down.
+func (u *UI) backHint(p *press) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		c := colMuted
+		if p.hot(gtx, &u.kb) {
+			c = u.accent
+		}
+		down := p.down(&u.kb)
+		d := u.hint(4,
+			func(gtx layout.Context) layout.Dimensions {
+				return drawKeycap(gtx, u.shaper, capSmall, "B", down)
+			},
+			func(gtx layout.Context) layout.Dimensions {
+				return label(gtx, u.shaper, textStyle{Size: 11, Color: c}, "go back")
+			})(gtx)
+		p.add(gtx, d.Size)
+		return d
+	}
 }
 
 // hint lays out parts side by side with gap between them.

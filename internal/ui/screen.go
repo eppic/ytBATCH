@@ -117,8 +117,26 @@ func (u *UI) update(gtx layout.Context) {
 	}
 	if u.mouseMoved {
 		g, rest := u.focusGrid()
+		if b := u.backPress(); b != nil {
+			g = append(g, []event.Tag{b}) // the mouse over "go back" counts too
+		}
 		mouseTakesOver(gtx, g, rest)
 	}
+}
+
+// backPress is the current screen's Go Back in the key hints, or nil.
+func (u *UI) backPress() *press {
+	switch u.cur {
+	case scrHome:
+		return nil
+	case scrAction:
+		return &u.action.back
+	case scrPreferences:
+		return &u.prefs.back
+	case scrRemember:
+		return &u.remember.back
+	}
+	return &u.stub.back
 }
 
 // focusGrid is the current screen's arrow-key grid and where the focus
@@ -172,7 +190,7 @@ type stub struct {
 	scroll scroller
 }
 
-func (s *stub) grid() navGrid { return navGrid{{&s.back}} }
+func (s *stub) grid() navGrid { return nil } // Go Back is in the key hints
 
 func (u *UI) updateStub(gtx layout.Context) {
 	s := &u.stub
@@ -181,7 +199,7 @@ func (u *UI) updateStub(gtx layout.Context) {
 		s.enter = false
 		gtx.Execute(key.FocusCmd{Tag: nil})
 	}
-	back := u.kb.hotkeys(gtx, []binding{{key: "B", p: &s.back}})
+	back := u.kb.hotkeys(gtx, []binding{{key: "B", p: &s.back}, {key: key.NameDeleteBackward, p: &s.back}})
 	navigate(gtx, &u.kb, s.grid(), true, nil)
 	u.kb.typed = ""
 	if s.back.update(gtx, &u.kb) || back {
@@ -196,15 +214,7 @@ func (u *UI) layoutStub(gtx layout.Context) layout.Dimensions {
 		{w: func(gtx layout.Context) layout.Dimensions {
 			return paragraph(gtx, u.shaper, textStyle{Size: 13, Color: colMuted}, s.noteFor(u.cur))
 		}},
-	}, u.goBack(&s.back, 20))
-}
-
-// goBack is the Go Back row as a screen's footer, gap below the content
-// (0: the screen's gap).
-func (u *UI) goBack(p *press, gap unit.Dp) *section {
-	return &section{gap: gap, w: func(gtx layout.Context) layout.Dimensions {
-		return u.rowOutdent(gtx, p, rowStyle{keys: []string{"B"}, label: "Go Back..."})
-	}}
+	}, &s.back)
 }
 
 // screenHeading is the name of a screen at its top, e.g. "Preferences".

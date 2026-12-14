@@ -59,11 +59,10 @@ func (s *scroller) show(y0, y1 int) {
 }
 
 // screenFrame lays out a screen: header at padTop, the sections below it,
-// the footer (Go Back), and the key hints at the bottom, gap apart. The
-// sections scroll between the header and the footer when they do not fit.
-// The footer follows the sections, but never leaves the window: when they
-// scroll, it stays above the hints (user, 2026-12-14). footer may be nil.
-func (u *UI) screenFrame(gtx layout.Context, s *scroller, last *event.Tag, padTop, gap unit.Dp, header layout.Widget, secs []section, footer *section) layout.Dimensions {
+// and the key hints at the bottom, gap apart. The sections scroll between
+// the header and the hints when they do not fit. back is the screen's Go
+// Back, shown in the key hints (nil: none, e.g. on Home).
+func (u *UI) screenFrame(gtx layout.Context, s *scroller, last *event.Tag, padTop, gap unit.Dp, header layout.Widget, secs []section, back *press) layout.Dimensions {
 	size := gtx.Constraints.Max
 	padX := gtx.Dp(paddingX(gtx))
 	pt, pb, g := gtx.Dp(padTop), gtx.Dp(screenPadBottom), gtx.Dp(gap)
@@ -74,28 +73,15 @@ func (u *UI) screenFrame(gtx layout.Context, s *scroller, last *event.Tag, padTo
 	hd := header(cgtx)
 	headCall := m.Stop()
 	m = op.Record(gtx.Ops)
-	nd := u.menuHints(cgtx)
+	nd := u.menuHints(cgtx, back)
 	hintsCall := m.Stop()
 	m = op.Record(gtx.Ops)
 	bodyH := u.stackSections(gtx, cgtx, s, last, padX, 0, gap, secs)
 	bodyCall := m.Stop()
 
-	var footCall op.CallOp
-	footH, footGap := 0, 0
-	if footer != nil {
-		m = op.Record(gtx.Ops)
-		fd := footer.w(cgtx)
-		footCall = m.Stop()
-		footH, footGap = fd.Size.Y, g
-		if footer.gap != 0 {
-			footGap = gtx.Dp(footer.gap)
-		}
-	}
-
 	top := pt + hd.Size.Y + g
-	view := max(size.Y-pb-nd.Size.Y-g-footH-footGap-top, 0)
-	s.need = top + bodyH + footGap + footH + g + nd.Size.Y + pb
-	footY := top + min(bodyH, view) + footGap
+	view := max(size.Y-pb-nd.Size.Y-g-top, 0)
+	s.need = top + bodyH + g + nd.Size.Y + pb
 	bar := image.Rect(size.X-gtx.Dp(barHit), top, size.X, top+view)
 	s.update(gtx, view, bodyH, bar)
 	if u.mouseMoved && bodyH > view {
@@ -114,9 +100,6 @@ func (u *UI) screenFrame(gtx layout.Context, s *scroller, last *event.Tag, padTo
 	area := clip.Rect{Min: image.Pt(0, top), Max: image.Pt(size.X, top+view)}.Push(gtx.Ops)
 	place(bodyCall, 0, top-s.off)
 	area.Pop()
-	if footer != nil {
-		place(footCall, padX, footY)
-	}
 	s.layoutBar(gtx, bar, bodyH)
 	return layout.Dimensions{Size: size}
 }

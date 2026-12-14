@@ -46,12 +46,12 @@ func (u *UI) openAction(link string) {
 	u.show(scrAction)
 }
 
-// grid is the arrow-key order: the two columns side by side, then Go Back.
+// grid is the arrow-key order: the two columns side by side. Go Back is
+// in the key hints, outside of it.
 func (a *action) grid() navGrid {
 	return columnsGrid(a.stacked,
 		[]*press{&a.audio, &a.video, &a.list, &a.format},
-		[]*press{&a.playlist, &a.subs, &a.cookies, &a.custom},
-		&a.back)
+		[]*press{&a.playlist, &a.subs, &a.cookies, &a.custom})
 }
 
 func (u *UI) updateAction(gtx layout.Context) {
@@ -74,6 +74,7 @@ func (u *UI) updateAction(gtx layout.Context) {
 		{key: "C", p: &a.cookies},
 		{key: "O", p: &a.custom},
 		{key: "B", p: &a.back},
+		{key: key.NameDeleteBackward, p: &a.back},
 	})
 	navigate(gtx, &u.kb, g, true, nil)
 	u.kb.typed = ""
@@ -124,7 +125,7 @@ func (u *UI) layoutAction(gtx layout.Context) layout.Dimensions {
 			&a.audio, &a.video, &a.list, &a.format, &a.playlist, &a.subs, &a.cookies, &a.custom,
 		}},
 	}
-	return u.screenFrame(gtx, &a.scroll, &a.lastFocus, 8, 24, u.actionHeader, secs, u.goBack(&a.back, 0))
+	return u.screenFrame(gtx, &a.scroll, &a.lastFocus, 8, 24, u.actionHeader, secs, &a.back)
 }
 
 // actionHeader is the link and, if set, the custom options below it.

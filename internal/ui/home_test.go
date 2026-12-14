@@ -26,6 +26,7 @@ type uiHarness struct {
 	u       *UI
 	actions []system.Action
 	opened  []string
+	size    image.Point // the window without the title bar's part; 880×600 if zero
 }
 
 func newUIHarness(t *testing.T) *uiHarness {
@@ -48,10 +49,17 @@ func (h *uiHarness) frame() {
 		Source:      h.r.Source(),
 		Now:         h.now,
 		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
-		Constraints: layout.Exact(image.Pt(880, 600)),
+		Constraints: layout.Exact(h.windowSize()),
 	}
 	h.u.Layout(gtx)
 	h.r.Frame(&h.ops)
+}
+
+func (h *uiHarness) windowSize() image.Point {
+	if h.size == (image.Point{}) {
+		return image.Pt(880, 600)
+	}
+	return h.size
 }
 
 func (h *uiHarness) queue(e event.Event) {

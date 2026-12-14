@@ -73,7 +73,7 @@ func (p *prefs) right() []*press {
 }
 
 func (p *prefs) grid() navGrid {
-	return columnsGrid(p.stacked, p.left(), p.right(), &p.back)
+	return columnsGrid(p.stacked, p.left(), p.right())
 }
 
 func (u *UI) updatePrefs(gtx layout.Context) {
@@ -128,10 +128,11 @@ func (u *UI) updatePrefs(gtx layout.Context) {
 		{"Z", &p.window, func() { u.show(scrRemember) }},
 		{"B", &p.back, func() { u.show(scrHome) }},
 	}
-	bindings := make([]binding, len(actions))
+	bindings := make([]binding, len(actions), len(actions)+1)
 	for i, a := range actions {
 		bindings[i] = binding{key: a.key, p: a.p}
 	}
+	bindings = append(bindings, binding{key: key.NameDeleteBackward, p: &p.back})
 	back := u.kb.hotkeys(gtx, bindings)
 	navigate(gtx, &u.kb, g, true, nil)
 	u.kb.typed = ""
@@ -188,7 +189,7 @@ func (u *UI) layoutPrefs(gtx layout.Context) layout.Dimensions {
 			p.stacked = stacked
 			return d
 		}, tags: colTags},
-	}, u.goBack(&p.back, 0))
+	}, &p.back)
 }
 
 func (u *UI) prefsLeft() []menuCol {
