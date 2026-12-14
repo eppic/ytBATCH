@@ -47,6 +47,8 @@ func Run(w *app.Window) error {
 				first = false
 				traceMark("first frame")
 			}
+		default:
+			platformEvent(e)
 		}
 	}
 }

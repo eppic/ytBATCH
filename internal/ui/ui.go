@@ -2,6 +2,8 @@
 package ui
 
 import (
+	"image/color"
+
 	"gioui.org/font"
 	"gioui.org/io/system"
 	"gioui.org/layout"
@@ -17,6 +19,9 @@ type UI struct {
 	shaper    *text.Shaper
 	perform   func(system.Action)
 	maximized bool
+	accent    color.NRGBA // hover and focus color, readable on black
+	isoEnter  bool        // draw the Enter cap in the ISO shape
+	kb        keyboard
 
 	title titleBar
 	logo  *logo
@@ -25,10 +30,16 @@ type UI struct {
 // New returns the UI. perform carries out window actions such as
 // minimize or close.
 func New(perform func(system.Action)) *UI {
+	accent, ok := systemAccent()
+	if !ok {
+		accent = fallbackAccent
+	}
 	return &UI{
-		shaper:  newShaper(),
-		perform: perform,
-		logo:    newLogo(),
+		shaper:   newShaper(),
+		perform:  perform,
+		accent:   readableAccent(accent),
+		isoEnter: isoKeyboard(),
+		logo:     newLogo(),
 	}
 }
 

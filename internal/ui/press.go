@@ -1,0 +1,300 @@
+package ui
+
+import (
+	"image"
+	"time"
+
+	"gioui.org/gesture"
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/pointer"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+)
+
+// press is something the user can activate: a menu row or a button
+// (3dot0-UI-PLAN.md sections 2 and 6).
+//
+//   - Mouse: pressing it sinks its key cap, releasing on it runs the
+//     action, releasing elsewhere does nothing.
+//   - Keyboard: its hotkey, or Enter/Space while it has the focus. The cap
+//     sinks on key down and the action runs on key up. Esc while the key
+//     is down cancels.
+type press struct {
+	click gesture.Click
+	fire  bool // set by the keyboard, reported by the next update
+}
+
+// update reports whether the element was activated since the last frame.
+// Call it before add, once per frame.
+func (p *press) update(gtx layout.Context, kb *keyboard) bool {
+	fired := false
+	for {
+		e, ok := p.click.Update(gtx.Source)
+		if !ok {
+			break
+		}
+		if e.Kind == gesture.KindClick {
+			fired = true
+		}
+	}
+	for {
+		e, ok := gtx.Event(
+			key.FocusFilter{Target: p},
+			key.Filter{Focus: p, Name: key.NameReturn},
+			key.Filter{Focus: p, Name: key.NameEnter},
+			key.Filter{Focus: p, Name: key.NameSpace},
+		)
+		if !ok {
+			break
+		}
+		if ke, ok := e.(key.Event); ok {
+			switch ke.State {
+			case key.Press:
+				kb.press(p, ke.Name, 0, gtx.Now)
+			case key.Release:
+				kb.release(ke.Name)
+			}
+		}
+	}
+	if p.fire {
+		p.fire = false
+		fired = true
+	}
+	return fired
+}
+
+// add registers the element's area for the mouse and the keyboard focus.
+func (p *press) add(gtx layout.Context, size image.Point) {
+	defer clip.Rect{Max: size}.Push(gtx.Ops).Pop()
+	pointer.CursorPointer.Add(gtx.Ops)
+	p.click.Add(gtx.Ops)
+	event.Op(gtx.Ops, p)
+}
+
+// down reports whether the element's cap is pressed down right now.
+func (p *press) down(kb *keyboard) bool {
+	return (p.click.Pressed() && p.click.Hovered()) || kb.held == p
+}
+
+// hot reports whether the element is hovered or focused. Both look the same.
+func (p *press) hot(gtx layout.Context) bool {
+	return p.click.Hovered() || gtx.Focused(p)
+}
+
+// keyboard tracks the one key that is held down for an element.
+type keyboard struct {
+	held    *press
+	heldKey key.Name
+	holdFor time.Duration // > 0: a hold key, the action runs once held this long
+	since   time.Time
+	done    bool // the hold action already ran
+}
+
+// press starts holding p. Key repeats and a second key while one is held
+// are ignored.
+func (k *keyboard) press(p *press, name key.Name, hold time.Duration, now time.Time) {
+	if k.held != nil {
+		return
+	}
+	k.held, k.heldKey, k.holdFor, k.since, k.done = p, name, hold, now, false
+}
+
+// release ends holding a key. A normal key runs its action now; a hold key
+// only if it was held long enough (see tick).
+func (k *keyboard) release(name key.Name) {
+	if k.held == nil || name != k.heldKey {
+		return
+	}
+	if k.holdFor == 0 {
+		k.held.fire = true
+	}
+	k.held = nil
+}
+
+// cancel drops the held key without running anything. It reports whether a
+// key was held.
+func (k *keyboard) cancel() bool {
+	if k.held == nil {
+		return false
+	}
+	k.held = nil
+	return true
+}
+
+// tick runs a hold action once its time is up, and keeps frames coming
+// while a hold is in progress.
+func (k *keyboard) tick(gtx layout.Context) {
+	if k.held == nil || k.holdFor == 0 || k.done {
+		return
+	}
+	if gtx.Now.Sub(k.since) >= k.holdFor {
+		k.held.fire = true
+		k.done = true
+		return
+	}
+	gtx.Execute(op.InvalidateCmd{})
+}
+
+// progress is how far the hold key for p is (0 to 1).
+func (k *keyboard) progress(p *press, now time.Time) float32 {
+	if k.held != p || k.holdFor == 0 {
+		return 0
+	}
+	if k.done {
+		return 1
+	}
+	return min(float32(now.Sub(k.since))/float32(k.holdFor), 1)
+}
+
+// binding connects a hotkey to an element.
+type binding struct {
+	key  key.Name // "A", "B", …
+	alt  bool     // only with Alt (Home), never with AltGr
+	hold time.Duration
+	p    *press
+}
+
+// hotkeys reads the screen's hotkeys and Esc. It reports whether Esc was
+// pressed while no key was held, which means "Go Back".
+func (k *keyboard) hotkeys(gtx layout.Context, bindings []binding) (back bool) {
+	filters := []event.Filter{key.Filter{Name: key.NameEscape, Optional: key.ModShift}}
+	for _, b := range bindings {
+		// Ctrl is not optional, so AltGr (Ctrl+Alt) never matches: it types
+		// characters on many layouts.
+		filters = append(filters, key.Filter{Name: b.key, Optional: key.ModAlt | key.ModShift})
+	}
+	for {
+		e, ok := gtx.Event(filters...)
+		if !ok {
+			break
+		}
+		ke, ok := e.(key.Event)
+		if !ok {
+			continue
+		}
+		switch {
+		case ke.Name == key.NameEscape:
+			if ke.State == key.Press && !k.cancel() {
+				back = true
+			}
+		case ke.State == key.Press:
+			alt := ke.Modifiers.Contain(key.ModAlt)
+			for _, b := range bindings {
+				if b.key == ke.Name && b.alt == alt {
+					k.press(b.p, ke.Name, b.hold, gtx.Now)
+					break
+				}
+			}
+		case ke.State == key.Release:
+			k.release(ke.Name)
+		}
+	}
+	k.tick(gtx)
+	return back
+}
+
+// navGrid is the arrow-key layout of a screen: lines of elements side by
+// side. nil marks an empty place.
+type navGrid [][]*press
+
+// navigate moves the focus with the arrow keys within the grid.
+func navigate(gtx layout.Context, g navGrid) {
+	for {
+		e, ok := gtx.Event(
+			key.Filter{Name: key.NameUpArrow},
+			key.Filter{Name: key.NameDownArrow},
+			key.Filter{Name: key.NameLeftArrow},
+			key.Filter{Name: key.NameRightArrow},
+		)
+		if !ok {
+			break
+		}
+		ke, ok := e.(key.Event)
+		if !ok || ke.State != key.Press {
+			continue
+		}
+		if next := g.move(focusedIn(gtx, g), ke.Name); next != nil {
+			gtx.Execute(key.FocusCmd{Tag: next})
+		}
+	}
+}
+
+func focusedIn(gtx layout.Context, g navGrid) *press {
+	for _, line := range g {
+		for _, p := range line {
+			if p != nil && gtx.Focused(p) {
+				return p
+			}
+		}
+	}
+	return nil
+}
+
+// move returns the element in direction dir from cur. Without a focused
+// element any arrow focuses the first one.
+func (g navGrid) move(cur *press, dir key.Name) *press {
+	li, ci := -1, -1
+	for i, line := range g {
+		for j, p := range line {
+			if p != nil && p == cur {
+				li, ci = i, j
+			}
+		}
+	}
+	if li < 0 {
+		for _, line := range g {
+			for _, p := range line {
+				if p != nil {
+					return p
+				}
+			}
+		}
+		return nil
+	}
+	switch dir {
+	case key.NameUpArrow, key.NameDownArrow:
+		step := 1
+		if dir == key.NameUpArrow {
+			step = -1
+		}
+		for i := li + step; i >= 0 && i < len(g); i += step {
+			if p := g.nearest(i, ci); p != nil {
+				return p
+			}
+		}
+	case key.NameLeftArrow, key.NameRightArrow:
+		step := 1
+		if dir == key.NameLeftArrow {
+			step = -1
+		}
+		for j := ci + step; j >= 0 && j < len(g[li]); j += step {
+			if p := g[li][j]; p != nil {
+				return p
+			}
+		}
+		// Nothing beside it on this line: look for the column above.
+		for i := li - 1; i >= 0; i-- {
+			for j := ci + step; j >= 0 && j < len(g[i]); j += step {
+				if p := g[i][j]; p != nil {
+					return p
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// nearest is the element on line i closest to column c.
+func (g navGrid) nearest(i, c int) *press {
+	line := g[i]
+	for d := 0; d < len(line)+c+1; d++ {
+		for _, j := range []int{c - d, c + d} {
+			if j >= 0 && j < len(line) && line[j] != nil {
+				return line[j]
+			}
+		}
+	}
+	return nil
+}
