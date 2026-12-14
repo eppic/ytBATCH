@@ -27,12 +27,8 @@ var zoomLevels = [...]float32{0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75
 
 const zoomDefault = 5 // 100 %
 
-// zoomShow is how long the box with the zoom level shows after a change;
-// it fades out over the last zoomFade of it.
-const (
-	zoomShow = 2 * time.Second
-	zoomFade = 250 * time.Millisecond
-)
+// zoomShow is how long the box with the zoom level shows after a zoom key.
+const zoomShow = time.Second
 
 // zoom scales the content below the title bar: Ctrl+Plus, Ctrl+Minus and
 // Ctrl+0. The title bar stays as it is, like the window frame of other
@@ -106,35 +102,18 @@ func (z *zoom) minSize() (w, h unit.Dp) {
 		titleBarHeight + unit.Dp(math.Ceil(float64(content)*f)) + zoomSlack
 }
 
-// boxAlpha is the opacity of the box: 1 after a zoom key, fading to 0
-// (hidden) at the end.
-func (z *zoom) boxAlpha(now time.Time) float32 {
-	if z.shownAt.IsZero() {
-		return 0
-	}
-	age := now.Sub(z.shownAt)
-	switch fade := zoomShow - zoomFade; {
-	case age >= zoomShow:
-		return 0
-	case age >= fade:
-		return 1 - float32(age-fade)/float32(zoomFade)
-	}
-	return 1
+// boxShown reports whether the box shows: for a second after a zoom key.
+func (z *zoom) boxShown(now time.Time) bool {
+	return !z.shownAt.IsZero() && now.Sub(z.shownAt) < zoomShow
 }
 
 // layoutBox draws the box with the zoom level at the bottom right of gtx's
 // area, for a moment after a zoom key. It does not zoom itself.
 func (z *zoom) layoutBox(gtx layout.Context, sh *text.Shaper) {
-	alpha := z.boxAlpha(gtx.Now)
-	if alpha == 0 {
+	if !z.boxShown(gtx.Now) {
 		return
 	}
-	if fade := z.shownAt.Add(zoomShow - zoomFade); gtx.Now.Before(fade) {
-		gtx.Execute(op.InvalidateCmd{At: fade})
-	} else {
-		gtx.Execute(op.InvalidateCmd{})
-	}
-	defer paint.PushOpacity(gtx.Ops, alpha).Pop()
+	gtx.Execute(op.InvalidateCmd{At: z.shownAt.Add(zoomShow)}) // to hide it
 
 	cgtx := gtx
 	cgtx.Constraints = layout.Constraints{Max: gtx.Constraints.Max}

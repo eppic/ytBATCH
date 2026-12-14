@@ -98,7 +98,7 @@ func TestZoomKeys(t *testing.T) {
 	}
 }
 
-// Every zoom key shows the level for 2 s, also when it cannot go further.
+// Every zoom key shows the level for a second, also when it cannot go further.
 func TestZoomBox(t *testing.T) {
 	h := newUIHarness(t)
 	if !h.u.zoom.shownAt.IsZero() {
@@ -110,12 +110,12 @@ func TestZoomBox(t *testing.T) {
 	if h.u.zoom.shownAt != h.now {
 		t.Fatal("Ctrl+Plus at 200 % did not show the box")
 	}
-	shown := func(after time.Duration) bool { return h.u.zoom.boxAlpha(h.now.Add(after)) > 0 }
+	shown := func(after time.Duration) bool { return h.u.zoom.boxShown(h.now.Add(after)) }
 	if !shown(0) || !shown(zoomShow-time.Millisecond) {
-		t.Error("the box is not shown during the 2 s")
+		t.Error("the box is not shown during the second")
 	}
 	if shown(zoomShow) {
-		t.Error("the box is still shown after 2 s")
+		t.Error("the box is still shown after a second")
 	}
 }
 
