@@ -493,3 +493,19 @@ func TestHomeFocusLossDropsHeldKey(t *testing.T) {
 		t.Fatal("a key released while the window was not focused ran its action")
 	}
 }
+
+// Back from the action menu, the link is selected, as after a paste, also
+// when it was typed.
+func TestLinkSelectedAfterBack(t *testing.T) {
+	h := newUIHarness(t)
+	h.setText("youtube.com/watch?v=dQw4w9WgXcQ")
+	h.tap(key.NameReturn, 0)
+	if h.u.cur != scrAction {
+		t.Fatalf("Enter opened %q", h.u.screenTitle())
+	}
+	h.tap("B", 0)
+	start, end := h.u.home.field.editor.Selection()
+	if n := h.u.home.field.editor.Len(); h.u.cur != scrHome || min(start, end) != 0 || max(start, end) != n {
+		t.Fatalf("selection %d..%d of %d", start, end, n)
+	}
+}

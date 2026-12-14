@@ -34,6 +34,7 @@ type UI struct {
 	mousePos   f32.Point // where the mouse was last seen
 	mouseKnown bool      // mousePos is set
 	mouseMoved bool      // the mouse moved in this frame
+	focusRow   rowSpan   // the focused row of the section being laid out
 
 	title titleBar
 	logo  *logo

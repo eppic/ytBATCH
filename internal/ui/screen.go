@@ -196,10 +196,15 @@ func (u *UI) layoutStub(gtx layout.Context) layout.Dimensions {
 		{w: func(gtx layout.Context) layout.Dimensions {
 			return paragraph(gtx, u.shaper, textStyle{Size: 13, Color: colMuted}, s.noteFor(u.cur))
 		}},
-		{w: func(gtx layout.Context) layout.Dimensions {
-			return u.rowOutdent(gtx, &s.back, rowStyle{keys: []string{"B"}, label: "Go Back..."})
-		}, gap: 20},
-	})
+	}, u.goBack(&s.back, 20))
+}
+
+// goBack is the Go Back row as a screen's footer, gap below the content
+// (0: the screen's gap).
+func (u *UI) goBack(p *press, gap unit.Dp) *section {
+	return &section{gap: gap, w: func(gtx layout.Context) layout.Dimensions {
+		return u.rowOutdent(gtx, p, rowStyle{keys: []string{"B"}, label: "Go Back..."})
+	}}
 }
 
 // screenHeading is the name of a screen at its top, e.g. "Preferences".

@@ -88,54 +88,82 @@ func (u *UI) columns(gtx layout.Context, left, right []menuCol) (d layout.Dimens
 
 // menuGroups draws groups one below the other.
 func (u *UI) menuGroups(gtx layout.Context, groups []menuCol) layout.Dimensions {
-	var children []layout.FlexChild
+	var st vstack
 	for i, g := range groups {
 		if i > 0 {
 			gap := groupGap
 			if !g.dense {
 				gap = 24
 			}
-			children = append(children, layout.Rigid(layout.Spacer{Height: gap}.Layout))
+			st.y += gtx.Dp(gap)
 		}
-		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return u.menuColumn(gtx, g)
-		}))
+		y := st.y
+		before := u.focusRow
+		u.focusRow.set = false
+		st.add(gtx, func(gtx layout.Context) layout.Dimensions { return u.menuColumn(gtx, g) })
+		if u.focusRow.set {
+			u.focusRow = u.focusRow.moved(y)
+		} else {
+			u.focusRow = before
+		}
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+	return st.dims()
 }
 
 // menuColumn draws a group. Rows are outdented and fill the column, so the
-// hover background spans it and values sit on the right.
+// hover background spans it and values sit on the right. It notes where
+// the focused row is (UI.focusRow), so the screen can scroll to it.
 func (u *UI) menuColumn(gtx layout.Context, col menuCol) layout.Dimensions {
 	headGap, rowGap := unit.Dp(6), unit.Dp(2)
 	if col.dense {
 		headGap, rowGap = 4, 0
 	}
-	children := []layout.FlexChild{
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return label(gtx, u.shaper, textStyle{Size: 11, Color: colMuted, Tracking: 1}, col.heading)
-		}),
-		layout.Rigid(layout.Spacer{Height: headGap}.Layout),
-	}
+	var st vstack
+	st.add(gtx, func(gtx layout.Context) layout.Dimensions {
+		return label(gtx, u.shaper, textStyle{Size: 11, Color: colMuted, Tracking: 1}, col.heading)
+	})
+	st.y += gtx.Dp(headGap)
 	var last rowStyle
 	for i, it := range col.items {
 		switch {
 		case it.space > 0:
-			children = append(children, layout.Rigid(layout.Spacer{Height: it.space}.Layout))
+			st.y += gtx.Dp(it.space)
 		case it.hint != "":
-			children = append(children, layout.Rigid(u.rowHint(last, it.hint)))
+			st.add(gtx, u.rowHint(last, it.hint))
 		default:
-			if i > 0 && rowGap > 0 {
-				children = append(children, layout.Rigid(layout.Spacer{Height: rowGap}.Layout))
+			if i > 0 {
+				st.y += gtx.Dp(rowGap)
 			}
-			st := col.rowStyle(it.st)
-			last = st
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return u.rowOutdent(gtx, it.p, st)
-			}))
+			rs := col.rowStyle(it.st)
+			last = rs
+			y0 := st.y
+			st.add(gtx, func(gtx layout.Context) layout.Dimensions {
+				return u.rowOutdent(gtx, it.p, rs)
+			})
+			if gtx.Focused(it.p) {
+				u.focusRow = rowSpan{y0: y0, y1: st.y, set: true}
+			}
 		}
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
+	return st.dims()
+}
+
+// vstack lays out widgets top to bottom and knows where each one went.
+type vstack struct {
+	y, w int
+}
+
+func (s *vstack) add(gtx layout.Context, w layout.Widget) {
+	gtx.Constraints.Min = image.Point{}
+	off := op.Offset(image.Pt(0, s.y)).Push(gtx.Ops)
+	d := w(gtx)
+	off.Pop()
+	s.y += d.Size.Y
+	s.w = max(s.w, d.Size.X)
+}
+
+func (s *vstack) dims() layout.Dimensions {
+	return layout.Dimensions{Size: image.Pt(s.w, s.y)}
 }
 
 // rowHint is a small gray text below the row st, lined up with its label.

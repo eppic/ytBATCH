@@ -228,7 +228,7 @@ func TestRemember(t *testing.T) {
 	}
 }
 
-// The heading and the key hints stay; only the part between them scrolls,
+// The heading, Go Back and the key hints stay; only the part between them scrolls,
 // to the focused row and with the wheel anywhere on the screen.
 func TestPrefsScrolls(t *testing.T) {
 	h := newUIHarness(t)
@@ -237,13 +237,25 @@ func TestPrefsScrolls(t *testing.T) {
 	if p.scroll.need <= 600-int(titleBarHeight) {
 		t.Skipf("Preferences fits into 880×600 (%d px)", p.scroll.need)
 	}
-	h.tap(key.NameDownArrow, 0)
-	h.tap(key.NameRightArrow, 0)
-	for range 9 {
+	for range 11 {
 		h.tap(key.NameDownArrow, 0)
 	}
-	if !h.focused(&p.back) || p.scroll.off == 0 {
-		t.Fatalf("Go Back focused %v, offset %d", h.focused(&p.back), p.scroll.off)
+	// The last row of the left column is cut at the bottom of 880×600.
+	if !h.focused(&p.openGitHub) || p.scroll.off == 0 {
+		t.Fatalf("last row focused %v, offset %d", h.focused(&p.openGitHub), p.scroll.off)
+	}
+	h.tap(key.NameUpArrow, 0)
+	h.tap(key.NameUpArrow, 0)
+	if p.scroll.off == 0 {
+		t.Fatal("going up a row scrolled back to the top: it scrolls to the section, not the row")
+	}
+	h.tap(key.NameDownArrow, 0)
+	h.tap(key.NameDownArrow, 0)
+	// Go Back stays in the window, above the hints, and needs no scrolling.
+	off := p.scroll.off
+	h.tap(key.NameDownArrow, 0)
+	if !h.focused(&p.back) || p.scroll.off != off {
+		t.Fatalf("Go Back focused %v, offset %d → %d", h.focused(&p.back), off, p.scroll.off)
 	}
 	// The wheel over the heading scrolls back up.
 	at := f32.Pt(400, float32(titleBarHeight)+10)

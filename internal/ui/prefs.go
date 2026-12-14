@@ -188,10 +188,7 @@ func (u *UI) layoutPrefs(gtx layout.Context) layout.Dimensions {
 			p.stacked = stacked
 			return d
 		}, tags: colTags},
-		{w: func(gtx layout.Context) layout.Dimensions {
-			return u.rowOutdent(gtx, &p.back, rowStyle{keys: []string{"B"}, label: "Go Back..."})
-		}, tags: []event.Tag{&p.back}},
-	})
+	}, u.goBack(&p.back, 0))
 }
 
 func (u *UI) prefsLeft() []menuCol {

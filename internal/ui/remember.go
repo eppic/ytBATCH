@@ -98,10 +98,7 @@ func (u *UI) layoutRemember(gtx layout.Context) layout.Dimensions {
 			gtx.Constraints.Max.X = min(w, max(w/2, gtx.Dp(400)))
 			return u.menuGroups(gtx, []menuCol{col})
 		}, tags: []event.Tag{&r.zoom, &r.size, &r.pos}},
-		{w: func(gtx layout.Context) layout.Dimensions {
-			return u.rowOutdent(gtx, &r.back, rowStyle{keys: []string{"B"}, label: "Go Back..."})
-		}, tags: []event.Tag{&r.back}},
-	})
+	}, u.goBack(&r.back, 0))
 }
 
 // rememberText is the hint below "Remember Window and Zoom..." in

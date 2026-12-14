@@ -68,8 +68,10 @@ type section struct {
 
 // stackSections lays out secs top to bottom with cgtx, starting at (x, y)
 // px, and returns the y below the last one. last remembers the focused
-// element, so a section is only scrolled into view when the focus moves.
-func stackSections(gtx, cgtx layout.Context, s *scroller, last *event.Tag, x, y int, gap unit.Dp, secs []section) int {
+// element, so the screen only scrolls when the focus moves: to the focused
+// row if the section reports where it is (see focusRow), otherwise to the
+// whole section.
+func (u *UI) stackSections(gtx, cgtx layout.Context, s *scroller, last *event.Tag, x, y int, gap unit.Dp, secs []section) int {
 	for i, sec := range secs {
 		if i > 0 {
 			g := sec.gap
@@ -78,6 +80,7 @@ func stackSections(gtx, cgtx layout.Context, s *scroller, last *event.Tag, x, y 
 			}
 			y += gtx.Dp(g)
 		}
+		u.focusRow.set = false
 		m := op.Record(gtx.Ops)
 		d := sec.w(cgtx)
 		call := m.Stop()
@@ -87,10 +90,27 @@ func stackSections(gtx, cgtx layout.Context, s *scroller, last *event.Tag, x, y 
 		for _, t := range sec.tags {
 			if gtx.Focused(t) && t != *last {
 				*last = t
-				s.show(y, y+d.Size.Y)
+				if r := u.focusRow; r.set {
+					s.show(y+r.y0, y+r.y1)
+				} else {
+					s.show(y, y+d.Size.Y)
+				}
 			}
 		}
 		y += d.Size.Y
 	}
 	return y
+}
+
+// rowSpan is where the focused row of a section is, from its top.
+type rowSpan struct {
+	y0, y1 int
+	set    bool
+}
+
+// moved is the span dy further down.
+func (r rowSpan) moved(dy int) rowSpan {
+	r.y0 += dy
+	r.y1 += dy
+	return r
 }

@@ -123,11 +123,8 @@ func (u *UI) layoutAction(gtx layout.Context) layout.Dimensions {
 		{w: u.actionColumns, tags: []event.Tag{
 			&a.audio, &a.video, &a.list, &a.format, &a.playlist, &a.subs, &a.cookies, &a.custom,
 		}},
-		section{w: func(gtx layout.Context) layout.Dimensions {
-			return u.rowOutdent(gtx, &a.back, rowStyle{keys: []string{"B"}, label: "Go Back..."})
-		}, tags: []event.Tag{&a.back}},
 	}
-	return u.screenFrame(gtx, &a.scroll, &a.lastFocus, 8, 24, u.actionHeader, secs)
+	return u.screenFrame(gtx, &a.scroll, &a.lastFocus, 8, 24, u.actionHeader, secs, u.goBack(&a.back, 0))
 }
 
 // actionHeader is the link and, if set, the custom options below it.
