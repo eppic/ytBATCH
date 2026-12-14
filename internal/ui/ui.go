@@ -88,7 +88,7 @@ func (u *UI) Layout(gtx layout.Context) layout.Dimensions {
 	if u.cur != scrHome {
 		name = u.cur.title()
 	}
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+	d := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return u.title.layout(gtx, u.shaper, name, u.maximized, u.perform)
 		}),
@@ -96,6 +96,8 @@ func (u *UI) Layout(gtx layout.Context) layout.Dimensions {
 			return u.layoutScreen(u.zoom.apply(gtx))
 		}),
 	)
+	u.zoom.layoutBox(gtx, u.shaper)
+	return d
 }
 
 // windowTitle is the OS window title, shown in the taskbar.

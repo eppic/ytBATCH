@@ -6,10 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"gioui.org/f32"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
-	"gioui.org/io/pointer"
 	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -69,23 +67,6 @@ func TestZoomSteps(t *testing.T) {
 	if z.factor() != 0.5 {
 		t.Errorf("smallest zoom = %v, want 0.5", z.factor())
 	}
-	z.level = 0
-	// A mouse wheel notch is 120 on Windows: one step each. Up zooms in.
-	if !z.scrolled(-120) || z.factor() != 1.1 {
-		t.Errorf("wheel up: zoom %v, want 1.1", z.factor())
-	}
-	if !z.scrolled(120) || z.factor() != 1 {
-		t.Errorf("wheel down: zoom %v, want 1", z.factor())
-	}
-	// Touchpads send small amounts that add up.
-	for range 4 {
-		if z.scrolled(-20) {
-			t.Fatal("zoomed before the amounts added up")
-		}
-	}
-	if !z.scrolled(-20) || z.factor() != 1.1 {
-		t.Errorf("touchpad: zoom %v, want 1.1", z.factor())
-	}
 }
 
 func TestZoomKeys(t *testing.T) {
@@ -117,24 +98,24 @@ func TestZoomKeys(t *testing.T) {
 	}
 }
 
-func TestCtrlWheelZooms(t *testing.T) {
+// Every zoom key shows the level for 2 s, also when it cannot go further.
+func TestZoomBox(t *testing.T) {
 	h := newUIHarness(t)
-	wheel := func(dy float32, mods key.Modifiers) {
-		h.queue(pointer.Event{Kind: pointer.Scroll, Source: pointer.Mouse,
-			Position: f32.Pt(300, 400), Scroll: f32.Pt(0, dy), Modifiers: mods})
+	if !h.u.zoom.shownAt.IsZero() {
+		t.Fatal("the box shows without a zoom key")
 	}
-	wheel(-120, key.ModShortcut)
-	if got := h.u.zoom.factor(); got != 1.1 {
-		t.Fatalf("Ctrl+wheel up: zoom %v, want 1.1", got)
+	for range 7 {
+		h.tap("+", key.ModShortcut)
 	}
-	wheel(120, key.ModShortcut)
-	wheel(120, key.ModShortcut)
-	if got := h.u.zoom.factor(); got != 0.9 {
-		t.Fatalf("Ctrl+wheel down twice: zoom %v, want 0.9", got)
+	if h.u.zoom.shownAt != h.now {
+		t.Fatal("Ctrl+Plus at 200 % did not show the box")
 	}
-	wheel(-120, 0)
-	if got := h.u.zoom.factor(); got != 0.9 {
-		t.Fatalf("the wheel without Ctrl zoomed to %v", got)
+	shown := func(after time.Duration) bool { return h.u.zoom.boxAlpha(h.now.Add(after)) > 0 }
+	if !shown(0) || !shown(zoomShow-time.Millisecond) {
+		t.Error("the box is not shown during the 2 s")
+	}
+	if shown(zoomShow) {
+		t.Error("the box is still shown after 2 s")
 	}
 }
 

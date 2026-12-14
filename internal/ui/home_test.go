@@ -340,25 +340,45 @@ func TestHomeInvalidLink(t *testing.T) {
 	if !f.noticeShown() || !f.noticeErr || f.notice != msgInvalidLink {
 		t.Fatalf("first failure: notice %q err=%v shown=%v", f.notice, f.noticeErr, f.noticeShown())
 	}
+	// The text is cleared, as in the old console; Ctrl+Z brings it back.
+	if h.text() != "" {
+		t.Fatalf("text %q after Enter, want it cleared", h.text())
+	}
+	if !h.focused(&f.editor) {
+		t.Fatal("the field lost the focus")
+	}
+	h.tap("Z", key.ModShortcut)
+	if h.text() != "hello there" {
+		t.Fatalf("Ctrl+Z gave %q", h.text())
+	}
 	// Again: the sayings, never the same one twice in a row.
 	h.tap(key.NameReturn, 0)
-	if f.notice != invalidSayings[0] {
-		t.Fatalf("second failure: %q", f.notice)
+	if f.notice != invalidSayings[0] || h.text() != "" {
+		t.Fatalf("second failure: %q, text %q", f.notice, h.text())
 	}
+	h.setText("hello")
 	h.tap("A", key.ModAlt)
-	if h.u.cur != scrHome || f.notice != invalidSayings[1] {
-		t.Fatalf("Alt+A: screen %q, notice %q", h.u.cur.title(), f.notice)
+	if h.u.cur != scrHome || f.notice != invalidSayings[1] || h.text() != "" {
+		t.Fatalf("Alt+A: screen %q, notice %q, text %q", h.u.cur.title(), f.notice, h.text())
 	}
-	// A command letter is no link for Alt+A either, and stays.
+	// A command letter is no link for Alt+A either.
 	h.setText("p")
 	h.tap("A", key.ModAlt)
-	if h.u.cur != scrHome || h.text() != "p" || !f.noticeShown() {
+	if h.u.cur != scrHome || h.text() != "" || !f.noticeShown() {
 		t.Fatalf("Alt+A on %q: screen %q, text %q, notice %q", "p", h.u.cur.title(), h.text(), f.notice)
 	}
-	// Editing hides it.
-	h.setText("hello there!")
+	// Short text: cleared, with the plain message.
+	for _, in := range []string{"ad", "l"} {
+		h.setText(in)
+		h.tap(key.NameReturn, 0)
+		if h.text() != "" || f.notice != msgInvalidLink || !f.noticeShown() {
+			t.Fatalf("Enter on %q: text %q, notice %q", in, h.text(), f.notice)
+		}
+	}
+	// Typing hides it.
+	h.setText("h")
 	if f.noticeShown() {
-		t.Fatal("the message is still shown after editing")
+		t.Fatal("the message is still shown after typing")
 	}
 	h.setText("URL")
 	h.tap(key.NameReturn, 0)

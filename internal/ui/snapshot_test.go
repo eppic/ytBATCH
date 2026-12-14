@@ -164,6 +164,9 @@ func TestHomeSheet(t *testing.T) {
 		u := New(func(system.Action) {})
 		u.isoEnter = true
 		u.zoom.level = tt.zoom
+		if tt.zoom != 0 {
+			u.zoom.shownAt = time.Now() // the box with the zoom level
+		}
 		snapshotFrames(t, tt.name, tt.w, tt.h, tt.scale, 3, func(gtx layout.Context, frame int) {
 			f := &u.home.field
 			switch frame {

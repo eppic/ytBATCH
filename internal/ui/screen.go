@@ -110,7 +110,7 @@ func (u *UI) updateStub(gtx layout.Context) {
 func (u *UI) layoutStub(gtx layout.Context) layout.Dimensions {
 	s := &u.stub
 	padX := paddingX(gtx)
-	return s.scroll.layout(gtx, &u.zoom, func(gtx layout.Context) layout.Dimensions {
+	return s.scroll.layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Inset{Top: 4, Left: padX, Right: padX, Bottom: 16}.Layout(gtx,
 			func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,

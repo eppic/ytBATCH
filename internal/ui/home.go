@@ -98,12 +98,14 @@ func (u *UI) updateHome(gtx layout.Context) {
 		}
 	}
 
-	// The rows below the field need a link; for other text they say why
-	// not.
+	// The rows below the field need a link. Other text is cleared, as the
+	// old console prompt did, and the message says why (Ctrl+Z brings the
+	// text back).
 	withLink := func(s screenID) func() {
 		return func() {
 			link := cleanLink(f.text())
 			if !isLink(link) {
+				f.editor.SetText("")
 				f.setNotice(h.invalid.message(link), true, gtx.Now)
 				f.focus(gtx)
 				return
@@ -178,7 +180,7 @@ func (h *home) grid(has bool) navGrid {
 // Home layout, top to bottom: header, link block, DOWNLOAD NOW, Preferences
 // and Open Download Directory, and the key hints at the bottom.
 func (u *UI) layoutHome(gtx layout.Context) layout.Dimensions {
-	return u.home.scroll.layout(gtx, &u.zoom, u.homeContent)
+	return u.home.scroll.layout(gtx, u.homeContent)
 }
 
 // homeContent is Home without the scrolling. It is at least as high as

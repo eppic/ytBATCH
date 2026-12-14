@@ -1,12 +1,25 @@
 package ui
 
 import (
+	"fmt"
+	"image"
 	"math"
+	"time"
 
+	"gioui.org/font"
 	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+	"gioui.org/text"
 	"gioui.org/unit"
+)
+
+// Colors of the box that shows the zoom level.
+var (
+	colZoomBox    = rgb(0x1C1C1C)
+	colZoomBorder = rgb(0x3A3A3A)
 )
 
 // zoomLevels are the steps of Ctrl+Plus and Ctrl+Minus, as in web browsers.
@@ -14,16 +27,20 @@ var zoomLevels = [...]float32{0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75
 
 const zoomDefault = 5 // 100 %
 
-// wheelStep is how much Ctrl+wheel scrolls per zoom step: one notch of a
-// mouse wheel on Windows. Touchpads send smaller amounts that add up.
-const wheelStep = 100
+// zoomShow is how long the box with the zoom level shows after a change;
+// it fades out over the last zoomFade of it.
+const (
+	zoomShow = 2 * time.Second
+	zoomFade = 250 * time.Millisecond
+)
 
-// zoom scales the content below the title bar: Ctrl+Plus, Ctrl+Minus,
-// Ctrl+0 and Ctrl+wheel. The title bar stays as it is, like the window
-// frame of other programs.
+// zoom scales the content below the title bar: Ctrl+Plus, Ctrl+Minus and
+// Ctrl+0. The title bar stays as it is, like the window frame of other
+// programs. After each zoom key a small box at the bottom right shows the
+// level.
 type zoom struct {
-	level int     // 0 = 100 %, negative is smaller
-	wheel float32 // Ctrl+wheel distance not used yet
+	level   int       // 0 = 100 %, negative is smaller
+	shownAt time.Time // the last zoom key; zero = never
 }
 
 func (z *zoom) factor() float32 {
@@ -34,26 +51,6 @@ func (z *zoom) factor() float32 {
 // largest level.
 func (z *zoom) step(n int) {
 	z.level = min(max(z.level+n, -zoomDefault), len(zoomLevels)-1-zoomDefault)
-}
-
-// scrolled adds a Ctrl+wheel distance; up zooms in. It reports whether the
-// zoom changed.
-func (z *zoom) scrolled(dy float32) bool {
-	if math.Signbit(float64(dy)) != math.Signbit(float64(z.wheel)) {
-		z.wheel = 0 // the direction changed
-	}
-	z.wheel += dy
-	if z.wheel > -wheelStep && z.wheel < wheelStep {
-		return false
-	}
-	old := z.level
-	if z.wheel < 0 {
-		z.step(1)
-	} else {
-		z.step(-1)
-	}
-	z.wheel = 0
-	return z.level != old
 }
 
 // update handles the zoom keys. Ctrl+Plus is also Ctrl+= on US layouts
@@ -81,6 +78,8 @@ func (z *zoom) update(gtx layout.Context) {
 		case "0":
 			z.level = 0
 		}
+		// Also at the smallest or largest level: the box says where it is.
+		z.shownAt = gtx.Now
 		gtx.Execute(op.InvalidateCmd{})
 	}
 }
@@ -105,4 +104,62 @@ func (z *zoom) minSize() (w, h unit.Dp) {
 	content := minWinHeight - titleBarHeight - zoomSlack
 	return unit.Dp(math.Ceil(float64(minWinWidth) * f)),
 		titleBarHeight + unit.Dp(math.Ceil(float64(content)*f)) + zoomSlack
+}
+
+// boxAlpha is the opacity of the box: 1 after a zoom key, fading to 0
+// (hidden) at the end.
+func (z *zoom) boxAlpha(now time.Time) float32 {
+	if z.shownAt.IsZero() {
+		return 0
+	}
+	age := now.Sub(z.shownAt)
+	switch fade := zoomShow - zoomFade; {
+	case age >= zoomShow:
+		return 0
+	case age >= fade:
+		return 1 - float32(age-fade)/float32(zoomFade)
+	}
+	return 1
+}
+
+// layoutBox draws the box with the zoom level at the bottom right of gtx's
+// area, for a moment after a zoom key. It does not zoom itself.
+func (z *zoom) layoutBox(gtx layout.Context, sh *text.Shaper) {
+	alpha := z.boxAlpha(gtx.Now)
+	if alpha == 0 {
+		return
+	}
+	if fade := z.shownAt.Add(zoomShow - zoomFade); gtx.Now.Before(fade) {
+		gtx.Execute(op.InvalidateCmd{At: fade})
+	} else {
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	defer paint.PushOpacity(gtx.Ops, alpha).Pop()
+
+	cgtx := gtx
+	cgtx.Constraints = layout.Constraints{Max: gtx.Constraints.Max}
+	m := op.Record(gtx.Ops)
+	cd := layout.Flex{Alignment: layout.Baseline}.Layout(cgtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return label(gtx, sh, textStyle{Size: 12, Color: colMuted}, "Zoom")
+		}),
+		layout.Rigid(layout.Spacer{Width: 8}.Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return label(gtx, sh, textStyle{Size: 13, Weight: font.SemiBold, Color: colHeading},
+				fmt.Sprintf("%d%%", int(math.Round(float64(z.factor())*100))))
+		}),
+	)
+	content := m.Stop()
+
+	padX, padY, margin := gtx.Dp(14), gtx.Dp(8), gtx.Dp(16)
+	size := image.Pt(cd.Size.X+2*padX, cd.Size.Y+2*padY)
+	pos := gtx.Constraints.Max.Sub(size).Sub(image.Pt(margin, margin))
+	defer op.Offset(pos).Push(gtx.Ops).Pop()
+	r := gtx.Dp(6)
+	paint.FillShape(gtx.Ops, colZoomBorder, clip.UniformRRect(image.Rectangle{Max: size}, r).Op(gtx.Ops))
+	in := gtx.Dp(1)
+	paint.FillShape(gtx.Ops, colZoomBox, clip.UniformRRect(image.Rect(in, in, size.X-in, size.Y-in), r-in).Op(gtx.Ops))
+	off := op.Offset(image.Pt(padX, padY)).Push(gtx.Ops)
+	content.Add(gtx.Ops)
+	off.Pop()
 }

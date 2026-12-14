@@ -63,7 +63,7 @@ type linkField struct {
 	clipTag bool // tag for clipboard reads
 	mode    pasteMode
 
-	notice     string // "Link pasted…" or "Invalid link.", shown until the text is edited
+	notice     string // "Link pasted…" or "Invalid link.", shown until the text changes
 	noticeErr  bool   // the notice is an error
 	noticeText string // the text the notice belongs to
 	noticeAt   time.Time
@@ -268,9 +268,9 @@ func wordEnd(r []rune, i int) int {
 }
 
 // noticeShown reports whether the notice is visible: until the text is
-// edited.
+// edited. An error also shows on the empty field it cleared.
 func (f *linkField) noticeShown() bool {
-	return f.notice != "" && f.hasText() && f.editor.Text() == f.noticeText
+	return f.notice != "" && f.editor.Text() == f.noticeText
 }
 
 // noticeColor is yellow for the first 30 % of the flash, then fades to gray
