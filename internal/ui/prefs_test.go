@@ -292,3 +292,19 @@ func TestBackspaceGoesBack(t *testing.T) {
 		t.Fatalf("Backspace in the action menu went to %q", h.u.screenTitle())
 	}
 }
+
+// The Esc hint says what Esc does: exit or cancel on Home, go back elsewhere.
+func TestEscLabel(t *testing.T) {
+	h := newUIHarness(t)
+	if got := h.u.escLabel(); got != "exit" {
+		t.Fatalf("empty Home: %q", got)
+	}
+	h.setText("abc")
+	if got := h.u.escLabel(); got != "cancel" {
+		t.Fatalf("Home with text: %q", got)
+	}
+	h.toPrefs()
+	if got := h.u.escLabel(); got != "go back" {
+		t.Fatalf("Preferences: %q", got)
+	}
+}

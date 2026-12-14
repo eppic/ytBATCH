@@ -338,45 +338,98 @@ func (u *UI) homeMore(gtx layout.Context) layout.Dimensions {
 	})
 }
 
-// menuHints is the line of key hints at the bottom of a screen. It is the
-// same on every screen; the Esc hint always says "cancel", also where Esc
-// goes back (user, 2026-12-14). Screens with Go Back show it there too, as
-// "[B] go back", which the mouse can click (user, 2026-12-14); back is nil
-// where there is none.
+// menuHints is the line of key hints at the bottom of a screen: move and
+// select on the left, the Esc key on the right (user, 2026-12-14). On
+// screens with Go Back (back) it is "[B] [Esc] go back", which the mouse
+// can click; on Home it is "[Esc] exit", or "[Esc] cancel" while the field
+// has text (Esc empties it). If the window is too narrow, the right part
+// goes below.
 func (u *UI) menuHints(gtx layout.Context, back *press) layout.Dimensions {
 	text := func(s string) layout.Widget {
 		return func(gtx layout.Context) layout.Dimensions {
 			return label(gtx, u.shaper, textStyle{Size: 11, Color: colMuted}, s)
 		}
 	}
-	items := []layout.Widget{
+	width := gtx.Constraints.Max.X
+	gtx.Constraints.Min = image.Point{}
+
+	m := op.Record(gtx.Ops)
+	rd := u.escHint(back)(gtx)
+	right := m.Stop()
+	gap := gtx.Dp(18)
+
+	lgtx := gtx
+	lgtx.Constraints.Max.X = max(width-rd.Size.X-gap, 0)
+	m = op.Record(gtx.Ops)
+	ld := flow(lgtx, 18, 6,
 		u.hint(4, u.smallCap("↑"), u.smallCap("↓"), u.smallCap("←"), u.smallCap("→"), text("move")),
 		u.hint(4, u.smallCap("Space"), text("select")),
+	)
+	left := m.Stop()
+
+	place := func(call op.CallOp, x, y int) {
+		off := op.Offset(image.Pt(x, y)).Push(gtx.Ops)
+		call.Add(gtx.Ops)
+		off.Pop()
 	}
-	if back != nil {
-		items = append(items, u.backHint(back))
+	if ld.Size.X+gap+rd.Size.X <= width && ld.Size.Y <= rd.Size.Y*3/2 {
+		h := max(ld.Size.Y, rd.Size.Y)
+		place(left, 0, (h-ld.Size.Y)/2)
+		place(right, width-rd.Size.X, (h-rd.Size.Y)/2)
+		return layout.Dimensions{Size: image.Pt(width, h)}
 	}
-	items = append(items, u.hint(4, u.smallCap("Esc"), text("cancel")))
-	return flow(gtx, 18, 6, items...)
+	// Too narrow: the left part gets the full width, the right one goes below.
+	m = op.Record(gtx.Ops)
+	ld = flow(gtx, 18, 6,
+		u.hint(4, u.smallCap("↑"), u.smallCap("↓"), u.smallCap("←"), u.smallCap("→"), text("move")),
+		u.hint(4, u.smallCap("Space"), text("select")),
+	)
+	left = m.Stop()
+	place(left, 0, 0)
+	y := ld.Size.Y + gtx.Dp(6)
+	place(right, max(width-rd.Size.X, 0), y)
+	return layout.Dimensions{Size: image.Pt(width, y+rd.Size.Y)}
 }
 
-// backHint is "[B] go back" in the key hints. The mouse can click it; its
-// cap sinks while B or Backspace is down.
-func (u *UI) backHint(p *press) layout.Widget {
+// escLabel says what Esc does on the current screen.
+func (u *UI) escLabel() string {
+	if u.cur == scrHome {
+		if u.home.field.editor.Text() != "" {
+			return "cancel"
+		}
+		return "exit"
+	}
+	return "go back"
+}
+
+// escHint is the right part of the key hints: "[B] [Esc] go back" (B and
+// Backspace go back too), clickable, or on Home "[Esc] exit" / "[Esc]
+// cancel". A cap sinks while its key is down.
+func (u *UI) escHint(back *press) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		c := colMuted
-		if p.hot(gtx, &u.kb) {
+		if back != nil && back.hot(gtx, &u.kb) {
 			c = u.accent
 		}
-		down := p.down(&u.kb)
-		d := u.hint(4,
-			func(gtx layout.Context) layout.Dimensions {
+		var parts []layout.Widget
+		if back != nil {
+			down := back.down(&u.kb)
+			parts = append(parts, func(gtx layout.Context) layout.Dimensions {
 				return drawKeycap(gtx, u.shaper, capSmall, "B", down)
+			})
+		}
+		esc := u.kb.esc
+		parts = append(parts,
+			func(gtx layout.Context) layout.Dimensions {
+				return drawKeycap(gtx, u.shaper, capSmall, "Esc", esc)
 			},
 			func(gtx layout.Context) layout.Dimensions {
-				return label(gtx, u.shaper, textStyle{Size: 11, Color: c}, "go back")
-			})(gtx)
-		p.add(gtx, d.Size)
+				return label(gtx, u.shaper, textStyle{Size: 11, Color: c}, u.escLabel())
+			})
+		d := u.hint(4, parts...)(gtx)
+		if back != nil {
+			back.add(gtx, d.Size)
+		}
 		return d
 	}
 }
