@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"gioui.org/f32"
+	"gioui.org/io/event"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -203,9 +204,9 @@ func TestNavGrid(t *testing.T) {
 		{&b},
 	}
 	tests := []struct {
-		from *press
+		from event.Tag
 		dir  key.Name
-		want *press
+		want event.Tag
 	}{
 		{nil, key.NameDownArrow, &a},
 		{&a, key.NameDownArrow, &v},

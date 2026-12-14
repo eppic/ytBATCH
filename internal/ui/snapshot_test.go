@@ -143,3 +143,34 @@ func TestRowSheet(t *testing.T) {
 		at(gtx, 30, 270, row(&prefs, rowStyle{keys: []string{"P"}, label: "Preferences..."}))
 	})
 }
+
+// TestHomeSheet draws Home as in the design's Main artboard: a pasted link
+// with the notice, a focused row, and the small window that scrolls.
+func TestHomeSheet(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		w, h  int
+		scale float32
+	}{
+		{"home", 880, 600, 1},
+		{"home-150", 880, 600, 1.5},
+		{"home-small", 560, 420, 1},
+	} {
+		u := New(func(system.Action) {})
+		u.isoEnter = true
+		snapshotFrames(t, tt.name, tt.w, tt.h, tt.scale, 3, func(gtx layout.Context, frame int) {
+			f := &u.home.field
+			switch frame {
+			case 0:
+				f.editor.SetText(testLink + "&list=PL8aB3")
+				f.editor.SetCaret(f.editor.Len(), 0)
+				f.setNotice("Link pasted from clipboard", gtx.Now.Add(-noticeFlash))
+			case 1:
+				if tt.scale == 1 {
+					gtx.Execute(key.FocusCmd{Tag: &u.home.video})
+				}
+			}
+			u.Layout(gtx)
+		})
+	}
+}

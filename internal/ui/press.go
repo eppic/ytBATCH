@@ -49,13 +49,18 @@ func (p *press) update(gtx layout.Context, kb *keyboard) bool {
 		if !ok {
 			break
 		}
-		if ke, ok := e.(key.Event); ok {
-			switch ke.State {
+		switch e := e.(type) {
+		case key.Event:
+			switch e.State {
 			case key.Press:
-				kb.press(p, ke.Name, 0, gtx.Now)
+				kb.press(p, e.Name, 0, gtx.Now)
 			case key.Release:
-				kb.release(ke.Name)
+				kb.release(e.Name)
 			}
+		case key.EditEvent:
+			// Text typed while a row has the focus; Home moves it into
+			// the link field.
+			kb.typed += e.Text
 		}
 	}
 	if p.fire {
@@ -89,7 +94,8 @@ type keyboard struct {
 	heldKey key.Name
 	holdFor time.Duration // > 0: a hold key, the action runs once held this long
 	since   time.Time
-	done    bool // the hold action already ran
+	done    bool   // the hold action already ran
+	typed   string // text typed while an element had the focus
 }
 
 // press starts holding p. Key repeats and a second key while one is held
@@ -196,18 +202,24 @@ func (k *keyboard) hotkeys(gtx layout.Context, bindings []binding) (back bool) {
 }
 
 // navGrid is the arrow-key layout of a screen: lines of elements side by
-// side. nil marks an empty place.
-type navGrid [][]*press
+// side, usually presses and text fields. nil marks an empty place.
+type navGrid [][]event.Tag
 
-// navigate moves the focus with the arrow keys within the grid.
-func navigate(gtx layout.Context, g navGrid) {
-	for {
-		e, ok := gtx.Event(
-			key.Filter{Name: key.NameUpArrow},
-			key.Filter{Name: key.NameDownArrow},
+// navigate moves the focus with the arrow keys within the grid. Without
+// horizontal, ← and → are left alone, e.g. for the caret in a text field.
+// Call it before the text field's Update.
+func navigate(gtx layout.Context, g navGrid, horizontal bool) {
+	filters := []event.Filter{
+		key.Filter{Name: key.NameUpArrow},
+		key.Filter{Name: key.NameDownArrow},
+	}
+	if horizontal {
+		filters = append(filters,
 			key.Filter{Name: key.NameLeftArrow},
-			key.Filter{Name: key.NameRightArrow},
-		)
+			key.Filter{Name: key.NameRightArrow})
+	}
+	for {
+		e, ok := gtx.Event(filters...)
 		if !ok {
 			break
 		}
@@ -221,7 +233,7 @@ func navigate(gtx layout.Context, g navGrid) {
 	}
 }
 
-func focusedIn(gtx layout.Context, g navGrid) *press {
+func focusedIn(gtx layout.Context, g navGrid) event.Tag {
 	for _, line := range g {
 		for _, p := range line {
 			if p != nil && gtx.Focused(p) {
@@ -234,7 +246,7 @@ func focusedIn(gtx layout.Context, g navGrid) *press {
 
 // move returns the element in direction dir from cur. Without a focused
 // element any arrow focuses the first one.
-func (g navGrid) move(cur *press, dir key.Name) *press {
+func (g navGrid) move(cur event.Tag, dir key.Name) event.Tag {
 	li, ci := -1, -1
 	for i, line := range g {
 		for j, p := range line {
@@ -287,7 +299,7 @@ func (g navGrid) move(cur *press, dir key.Name) *press {
 }
 
 // nearest is the element on line i closest to column c.
-func (g navGrid) nearest(i, c int) *press {
+func (g navGrid) nearest(i, c int) event.Tag {
 	line := g[i]
 	for d := 0; d < len(line)+c+1; d++ {
 		for _, j := range []int{c - d, c + d} {

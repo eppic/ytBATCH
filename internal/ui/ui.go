@@ -4,7 +4,6 @@ package ui
 import (
 	"image/color"
 
-	"gioui.org/font"
 	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op/paint"
@@ -22,9 +21,14 @@ type UI struct {
 	accent    color.NRGBA // hover and focus color, readable on black
 	isoEnter  bool        // draw the Enter cap in the ISO shape
 	kb        keyboard
+	focused   bool // the window has the focus
 
 	title titleBar
 	logo  *logo
+
+	cur  screenID
+	home home
+	stub stub
 }
 
 // New returns the UI. perform carries out window actions such as
@@ -34,13 +38,16 @@ func New(perform func(system.Action)) *UI {
 	if !ok {
 		accent = fallbackAccent
 	}
-	return &UI{
+	u := &UI{
 		shaper:   newShaper(),
 		perform:  perform,
 		accent:   readableAccent(accent),
 		isoEnter: isoKeyboard(),
 		logo:     newLogo(),
 	}
+	u.home.field = newLinkField()
+	u.show(scrHome)
+	return u
 }
 
 // SetShaper replaces the text shaper, e.g. once the system fonts are loaded.
@@ -49,44 +56,31 @@ func (u *UI) SetShaper(sh *text.Shaper) { u.shaper = sh }
 // SetMaximized tells the UI whether the window is maximized.
 func (u *UI) SetMaximized(m bool) { u.maximized = m }
 
-// Layout draws one frame.
+// SetFocused tells the UI whether the window has the focus. When it gets
+// the focus, Home pastes a link from the clipboard into an empty field.
+func (u *UI) SetFocused(f bool) {
+	if f && !u.focused {
+		u.home.autoPaste = true
+	}
+	u.focused = f
+}
+
+// Title is the OS window title for the current screen.
+func (u *UI) Title() string { return windowTitle(u.cur.title()) }
+
+// Layout handles the input and draws one frame.
 func (u *UI) Layout(gtx layout.Context) layout.Dimensions {
+	u.update(gtx)
 	paint.Fill(gtx.Ops, colBackground)
+	name := ""
+	if u.cur != scrHome {
+		name = u.cur.title()
+	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return u.title.layout(gtx, u.shaper, "", u.maximized, u.perform)
+			return u.title.layout(gtx, u.shaper, name, u.maximized, u.perform)
 		}),
-		layout.Flexed(1, u.layoutHome),
-	)
-}
-
-func (u *UI) layoutHome(gtx layout.Context) layout.Dimensions {
-	return layout.Inset{Top: 4, Left: contentPaddingX, Right: contentPaddingX, Bottom: 16}.Layout(gtx,
-		func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(u.layoutHeader),
-			)
-		})
-}
-
-// layoutHeader draws the logo with the name and the version next to it.
-func (u *UI) layoutHeader(gtx layout.Context) layout.Dimensions {
-	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return u.logo.layout(gtx, logoSizeHome)
-		}),
-		layout.Rigid(layout.Spacer{Width: 16}.Layout),
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return label(gtx, u.shaper, textStyle{Size: 26, Weight: font.Bold, Color: colHeading, Tracking: -0.5}, "ytBATCH")
-				}),
-				layout.Rigid(layout.Spacer{Height: 2}.Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return label(gtx, u.shaper, textStyle{Size: 12, Weight: font.Light, Color: colSecondary, Tracking: 0.5}, version.Version)
-				}),
-			)
-		}),
+		layout.Flexed(1, u.layoutScreen),
 	)
 }
 

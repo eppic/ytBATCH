@@ -1,0 +1,360 @@
+package ui
+
+import (
+	"image"
+	"strings"
+
+	"gioui.org/font"
+	"gioui.org/io/event"
+	"gioui.org/io/key"
+	"gioui.org/io/system"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/paint"
+	"gioui.org/unit"
+
+	"github.com/eppic/ytBATCH/internal/version"
+)
+
+// home is the main menu (3dot0-UI-PLAN.md section 4, 3dot0-PLAN.md 4.1).
+type home struct {
+	field linkField
+
+	action press // Enter: Action Menu...
+	audio  press // Alt+A: download audio with the default format
+	video  press // Alt+V: download video with the default format
+	list   press // Alt+L: List All...
+	prefs  press // P + Enter, Alt+P: Preferences...
+	dir    press // D + Enter, Alt+D: Open Download Directory...
+	exit   press // X + Enter: exit (not shown)
+
+	enter     bool // just shown: give the field the focus
+	autoPaste bool // the window got the focus: paste a link from the clipboard
+	lastFocus event.Tag
+	scroll    scroller
+}
+
+func (u *UI) updateHome(gtx layout.Context) {
+	h := &u.home
+	f := &h.field
+	if h.enter {
+		h.enter = false
+		f.focus(gtx)
+	}
+	if h.autoPaste {
+		h.autoPaste = false
+		if !f.hasText() {
+			f.requestPaste(gtx, pasteAuto)
+		}
+	}
+
+	has := f.hasText()
+	// Alt+P and Alt+D are hidden extras. Plain letters go into the field.
+	bindings := []binding{
+		{key: "P", alt: true, p: &h.prefs},
+		{key: "D", alt: true, p: &h.dir},
+	}
+	if has {
+		bindings = append(bindings,
+			binding{key: "A", alt: true, p: &h.audio},
+			binding{key: "V", alt: true, p: &h.video},
+			binding{key: "L", alt: true, p: &h.list})
+	}
+	u.kb.hotkeys(gtx, bindings) // Esc only cancels a held key here
+
+	// Enter in the field runs what the text says, as in 2.9.3: P, D and X
+	// are commands, anything else is a link for the action menu. The
+	// target's cap sinks while Enter is down.
+	for {
+		e, ok := gtx.Event(
+			key.Filter{Focus: &f.editor, Name: key.NameReturn, Optional: key.ModShift},
+			key.Filter{Focus: &f.editor, Name: key.NameEnter, Optional: key.ModShift},
+		)
+		if !ok {
+			break
+		}
+		ke, ok := e.(key.Event)
+		if !ok {
+			continue
+		}
+		switch ke.State {
+		case key.Press:
+			if p := h.enterTarget(); p != nil {
+				u.kb.press(p, ke.Name, 0, gtx.Now)
+			}
+		case key.Release:
+			u.kb.release(ke.Name)
+		}
+	}
+
+	navigate(gtx, h.grid(has), !gtx.Focused(&f.editor))
+	f.update(gtx, &u.kb)
+
+	var run func()
+	for _, a := range []struct {
+		p  *press
+		do func()
+	}{
+		{&h.action, func() { u.show(scrAction) }},
+		{&h.audio, func() { u.show(scrDownloadAudio) }},
+		{&h.video, func() { u.show(scrDownloadVideo) }},
+		{&h.list, func() { u.show(scrListAll) }},
+		{&h.prefs, func() { u.show(scrPreferences) }},
+		{&h.dir, func() { openFolder(downloadDir()) }},
+		{&h.exit, func() { u.perform(system.ActionClose) }},
+	} {
+		if a.p.update(gtx, &u.kb) {
+			run = a.do
+		}
+	}
+	// Text typed while a row has the focus goes into the field.
+	if t := u.kb.typed; t != "" {
+		u.kb.typed = ""
+		f.editor.SetCaret(f.editor.Len(), f.editor.Len())
+		f.editor.Insert(t)
+		f.focus(gtx)
+	}
+	if run != nil {
+		if t := h.enterTarget(); t != nil && t != &h.action {
+			f.editor.SetText("") // a command is used up; a link stays
+		}
+		run()
+	}
+}
+
+// enterTarget is what Enter in the field runs.
+func (h *home) enterTarget() *press {
+	switch strings.ToUpper(h.field.text()) {
+	case "":
+		return nil
+	case "P":
+		return &h.prefs
+	case "D":
+		return &h.dir
+	case "X":
+		return &h.exit
+	}
+	return &h.action
+}
+
+// grid is the arrow-key order: the field, the rows below it, then
+// Preferences and Open Download Directory side by side. Rows that are
+// dimmed are skipped.
+func (h *home) grid(has bool) navGrid {
+	g := navGrid{{&h.field.editor}}
+	if has {
+		g = append(g, []event.Tag{&h.action}, []event.Tag{&h.audio}, []event.Tag{&h.video}, []event.Tag{&h.list})
+	}
+	return append(g, []event.Tag{&h.prefs, &h.dir})
+}
+
+// Home layout, top to bottom: header, link block, DOWNLOAD NOW, Preferences
+// and Open Download Directory, and the key hints at the bottom.
+func (u *UI) layoutHome(gtx layout.Context) layout.Dimensions {
+	h := &u.home
+	return h.scroll.layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		padX, padTop, padBottom := gtx.Dp(contentPaddingX), gtx.Dp(4), gtx.Dp(16)
+		gap := gtx.Dp(20)
+		cgtx := gtx
+		cgtx.Constraints = layout.Constraints{Max: image.Pt(max(gtx.Constraints.Max.X-2*padX, 0), 1<<24)}
+
+		sections := []struct {
+			w    layout.Widget
+			tags []event.Tag
+		}{
+			{u.layoutHeader, nil},
+			{u.homeLink, []event.Tag{&h.field.editor, &h.field.clear, &h.field.paste, &h.action}},
+			{u.homeDownload, []event.Tag{&h.audio, &h.video, &h.list}},
+			{u.homeMore, []event.Tag{&h.prefs, &h.dir}},
+		}
+		y := padTop
+		for i, s := range sections {
+			if i > 0 {
+				y += gap
+			}
+			m := op.Record(gtx.Ops)
+			d := s.w(cgtx)
+			call := m.Stop()
+			off := op.Offset(image.Pt(padX, y)).Push(gtx.Ops)
+			call.Add(gtx.Ops)
+			off.Pop()
+			// Keep the element that just got the focus in view.
+			for _, t := range s.tags {
+				if gtx.Focused(t) && t != h.lastFocus {
+					h.lastFocus = t
+					h.scroll.show(y, y+d.Size.Y)
+				}
+			}
+			y += d.Size.Y
+		}
+
+		// The hints sit at the bottom, or below the rest if it is taller.
+		m := op.Record(gtx.Ops)
+		hd := u.homeHints(cgtx)
+		hints := m.Stop()
+		hy := max(y+gap, gtx.Constraints.Min.Y-padBottom-hd.Size.Y)
+		off := op.Offset(image.Pt(padX, hy)).Push(gtx.Ops)
+		hints.Add(gtx.Ops)
+		off.Pop()
+		return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, hy+hd.Size.Y+padBottom)}
+	})
+}
+
+// layoutHeader draws the logo with the name and the version next to it.
+func (u *UI) layoutHeader(gtx layout.Context) layout.Dimensions {
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return u.logo.layout(gtx, logoSizeHome)
+		}),
+		layout.Rigid(layout.Spacer{Width: 16}.Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return label(gtx, u.shaper, textStyle{Size: 26, Weight: font.Bold, Color: colHeading, Tracking: -0.5}, "ytBATCH")
+				}),
+				layout.Rigid(layout.Spacer{Height: 2}.Layout),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return label(gtx, u.shaper, textStyle{Size: 12, Weight: font.Light, Color: colSecondary, Tracking: 0.5}, version.Version)
+				}),
+			)
+		}),
+	)
+}
+
+// homeLink is the LINK/COMMAND: label with the paste notice, the field and
+// the Action Menu row.
+func (u *UI) homeLink(gtx layout.Context) layout.Dimensions {
+	h := &u.home
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(u.homeLinkLabel),
+		layout.Rigid(layout.Spacer{Height: 8}.Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return h.field.layout(gtx, u.shaper, &u.kb)
+		}),
+		layout.Rigid(layout.Spacer{Height: 8}.Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return u.rowOutdent(gtx, &h.action, rowStyle{
+				keys:   []string{keyEnter},
+				label:  "Action Menu...",
+				dimmed: !h.field.hasText(),
+			})
+		}),
+	)
+}
+
+func (u *UI) homeLinkLabel(gtx layout.Context) layout.Dimensions {
+	f := &u.home.field
+	gtx.Constraints.Min = image.Pt(gtx.Constraints.Max.X, gtx.Dp(20))
+	children := []layout.FlexChild{
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return label(gtx, u.shaper, textStyle{Size: 13, Color: colSecondary, Tracking: 1}, "LINK/COMMAND:")
+		}),
+	}
+	if f.noticeShown() {
+		c, animating := f.noticeColor(gtx.Now)
+		if animating {
+			gtx.Execute(op.InvalidateCmd{})
+		}
+		children = append(children,
+			layout.Rigid(layout.Spacer{Width: 12}.Layout),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return drawIcon(gtx, iconCheck, 12, 12, 1.6, c)
+					}),
+					layout.Rigid(layout.Spacer{Width: 6}.Layout),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return label(gtx, u.shaper, textStyle{Size: 12, Color: c}, f.notice)
+					}),
+				)
+			}))
+	}
+	return layout.Flex{Alignment: layout.Middle, Spacing: layout.SpaceBetween}.Layout(gtx, children...)
+}
+
+// homeDownload is the DOWNLOAD NOW column. It takes the left half; the
+// right half is kept for the queue of a later release.
+func (u *UI) homeDownload(gtx layout.Context) layout.Dimensions {
+	h := &u.home
+	dimmed := !h.field.hasText()
+	gtx.Constraints.Max.X = (gtx.Constraints.Max.X - gtx.Dp(32)) / 2
+	row := func(p *press, k, name, format string) layout.FlexChild {
+		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return u.rowOutdent(gtx, p, rowStyle{
+				keys: []string{"Alt", k}, label: name, detail: format,
+				labelMin: 76, fill: true, dimmed: dimmed,
+			})
+		})
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if dimmed {
+				defer paint.PushOpacity(gtx.Ops, dimOpacity).Pop()
+			}
+			return label(gtx, u.shaper, textStyle{Size: 11, Color: colMuted, Tracking: 1}, "DOWNLOAD NOW")
+		}),
+		layout.Rigid(layout.Spacer{Height: 4}.Layout),
+		row(&h.audio, "A", "Audio", "mp3"),
+		layout.Rigid(layout.Spacer{Height: 2}.Layout),
+		row(&h.video, "V", "Video", "mp4"),
+		layout.Rigid(layout.Spacer{Height: 2}.Layout),
+		row(&h.list, "L", "List All...", ""),
+	)
+}
+
+// homeMore is Preferences and Open Download Directory, side by side.
+func (u *UI) homeMore(gtx layout.Context) layout.Dimensions {
+	h := &u.home
+	return outdent(gtx, func(gtx layout.Context) layout.Dimensions {
+		return flow(gtx, 18, 2,
+			func(gtx layout.Context) layout.Dimensions {
+				return u.row(gtx, &h.prefs, rowStyle{keys: []string{"P"}, label: "Preferences..."})
+			},
+			func(gtx layout.Context) layout.Dimensions {
+				return u.row(gtx, &h.dir, rowStyle{keys: []string{"D"}, label: "Open Download Directory..."})
+			},
+		)
+	})
+}
+
+// homeHints is the line of key hints at the bottom.
+func (u *UI) homeHints(gtx layout.Context) layout.Dimensions {
+	text := func(s string) layout.Widget {
+		return func(gtx layout.Context) layout.Dimensions {
+			return label(gtx, u.shaper, textStyle{Size: 11, Color: colMuted}, s)
+		}
+	}
+	plus := func(gtx layout.Context) layout.Dimensions {
+		return label(gtx, u.shaper, textStyle{Size: 12, Color: colMuted}, "+")
+	}
+	return flow(gtx, 18, 6,
+		u.hint(6, u.smallCap("P"), plus, u.smallEnter, text("as before")),
+		u.hint(4, u.smallCap("↑"), u.smallCap("↓"), text("move")),
+		u.hint(4, u.smallCap("Space"), text("select")),
+		u.hint(4, u.smallCap("Esc"), text("while a key is down: cancel")),
+	)
+}
+
+// hint lays out parts side by side with gap between them.
+func (u *UI) hint(gap unit.Dp, parts ...layout.Widget) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		children := make([]layout.FlexChild, 0, 2*len(parts))
+		for i, p := range parts {
+			if i > 0 {
+				children = append(children, layout.Rigid(layout.Spacer{Width: gap}.Layout))
+			}
+			children = append(children, layout.Rigid(p))
+		}
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+	}
+}
+
+func (u *UI) smallCap(name string) layout.Widget {
+	return func(gtx layout.Context) layout.Dimensions {
+		return drawKeycap(gtx, u.shaper, capSmall, name, false)
+	}
+}
+
+func (u *UI) smallEnter(gtx layout.Context) layout.Dimensions {
+	return drawEnterCap(gtx, u.shaper, capSmall, u.isoEnter, false)
+}

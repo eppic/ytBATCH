@@ -9,7 +9,7 @@ import (
 // Run shows the main window and returns when it is closed.
 func Run(w *app.Window) error {
 	w.Option(
-		app.Title(windowTitle("Enter Link")),
+		app.Title(windowTitle(scrHome.title())),
 		app.Size(defaultWinWidth, defaultWinHeight),
 		app.MinSize(minWinWidth, minWinHeight),
 		app.Decorated(false),
@@ -28,12 +28,14 @@ func Run(w *app.Window) error {
 
 	var ops op.Ops
 	first := true
+	title := u.Title()
 	for {
 		switch e := w.Event().(type) {
 		case app.DestroyEvent:
 			return e.Err
 		case app.ConfigEvent:
 			u.SetMaximized(e.Config.Mode == app.Maximized)
+			u.SetFocused(e.Config.Focused)
 		case app.FrameEvent:
 			select {
 			case sh := <-sys:
@@ -43,6 +45,10 @@ func Run(w *app.Window) error {
 			gtx := app.NewContext(&ops, e)
 			u.Layout(gtx)
 			e.Frame(gtx.Ops)
+			if t := u.Title(); t != title {
+				title = t
+				w.Option(app.Title(t))
+			}
 			if first {
 				first = false
 				traceMark("first frame")

@@ -13,6 +13,10 @@ import (
 
 var colRowHot = rgb(0x141414)
 
+// dimOpacity is how unavailable options are drawn, e.g. while the link
+// field is empty.
+const dimOpacity = 0.35
+
 // keyEnter is the key name that draws the Enter cap in the keyboard
 // layout's shape.
 const keyEnter = "⏎"
@@ -52,7 +56,7 @@ func (u *UI) row(gtx layout.Context, p *press, st rowStyle) layout.Dimensions {
 	// Lay out the content first to know the row's size.
 	m := op.Record(gtx.Ops)
 	cgtx := gtx
-	padX := gtx.Dp(10)
+	padX := gtx.Dp(rowPadX)
 	cgtx.Constraints.Min = image.Point{}
 	cgtx.Constraints.Max.X = max(gtx.Constraints.Max.X-2*padX, 0)
 	content := layout.Flex{Alignment: layout.Middle, Spacing: layout.SpaceBetween}
@@ -82,7 +86,7 @@ func (u *UI) row(gtx layout.Context, p *press, st rowStyle) layout.Dimensions {
 
 	var opacity paint.OpacityStack
 	if st.dimmed {
-		opacity = paint.PushOpacity(gtx.Ops, 0.35)
+		opacity = paint.PushOpacity(gtx.Ops, dimOpacity)
 	}
 	if hot {
 		paint.FillShape(gtx.Ops, colRowHot, clip.UniformRRect(image.Rectangle{Max: size}, gtx.Dp(4)).Op(gtx.Ops))
@@ -104,11 +108,11 @@ func (u *UI) rowLead(gtx layout.Context, st rowStyle, textCol color.NRGBA, down 
 	for i, k := range st.keys {
 		if i > 0 {
 			children = append(children,
-				layout.Rigid(layout.Spacer{Width: 6}.Layout),
+				layout.Rigid(layout.Spacer{Width: 10}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return label(gtx, u.shaper, textStyle{Size: 12, Color: colMuted}, "+")
 				}),
-				layout.Rigid(layout.Spacer{Width: 6}.Layout))
+				layout.Rigid(layout.Spacer{Width: 10}.Layout))
 		}
 		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			if k == keyEnter {
@@ -138,4 +142,27 @@ func (u *UI) rowLead(gtx layout.Context, st rowStyle, textCol color.NRGBA, down 
 			}))
 	}
 	return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+}
+
+// rowPadX is the row's inner padding left and right. Rows are moved left by
+// it (CSS margin-left: -10px), so their text lines up with the text above
+// and only the hover background reaches into the margin.
+const rowPadX unit.Dp = 10
+
+// outdent lays out w moved left by rowPadX, with that much more room.
+func outdent(gtx layout.Context, w layout.Widget) layout.Dimensions {
+	pad := gtx.Dp(rowPadX)
+	gtx.Constraints.Max.X += pad
+	off := op.Offset(image.Pt(-pad, 0)).Push(gtx.Ops)
+	d := w(gtx)
+	off.Pop()
+	d.Size.X = max(d.Size.X-pad, 0)
+	return d
+}
+
+// rowOutdent draws an outdented row.
+func (u *UI) rowOutdent(gtx layout.Context, p *press, st rowStyle) layout.Dimensions {
+	return outdent(gtx, func(gtx layout.Context) layout.Dimensions {
+		return u.row(gtx, p, st)
+	})
 }
