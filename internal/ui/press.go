@@ -247,8 +247,15 @@ func (k *keyboard) hotkeys(gtx layout.Context, bindings []binding) (back bool) {
 }
 
 // navGrid is the arrow-key layout of a screen: lines of elements side by
-// side, usually presses and text fields. nil marks an empty place.
+// side, usually presses and text fields. nil marks an empty place; navSkip
+// marks a place ↑ and ↓ pass over, so they stay in that column.
 type navGrid [][]event.Tag
+
+// navSkip is a place in a navGrid that ↑ and ↓ pass over.
+var navSkip event.Tag = new(struct{ skip byte })
+
+// usable reports whether t is an element, not an empty place.
+func usable(t event.Tag) bool { return t != nil && t != navSkip }
 
 // navigate moves the focus with the arrow keys within the grid. Without
 // horizontal, ← and → are left alone, e.g. for the caret in a text field.
@@ -347,7 +354,7 @@ func (g navGrid) move(cur event.Tag, dir key.Name) event.Tag {
 	if li < 0 {
 		for _, line := range g {
 			for _, p := range line {
-				if p != nil {
+				if usable(p) {
 					return p
 				}
 			}
@@ -371,14 +378,14 @@ func (g navGrid) move(cur event.Tag, dir key.Name) event.Tag {
 			step = -1
 		}
 		for j := ci + step; j >= 0 && j < len(g[li]); j += step {
-			if p := g[li][j]; p != nil {
+			if p := g[li][j]; usable(p) {
 				return p
 			}
 		}
 		// Nothing beside it on this line: look for the column above.
 		for i := li - 1; i >= 0; i-- {
 			for j := ci + step; j >= 0 && j < len(g[i]); j += step {
-				if p := g[i][j]; p != nil {
+				if p := g[i][j]; usable(p) {
 					return p
 				}
 			}
@@ -390,9 +397,12 @@ func (g navGrid) move(cur event.Tag, dir key.Name) event.Tag {
 // nearest is the element on line i closest to column c.
 func (g navGrid) nearest(i, c int) event.Tag {
 	line := g[i]
+	if c < len(line) && line[c] == navSkip {
+		return nil
+	}
 	for d := 0; d < len(line)+c+1; d++ {
 		for _, j := range []int{c - d, c + d} {
-			if j >= 0 && j < len(line) && line[j] != nil {
+			if j >= 0 && j < len(line) && usable(line[j]) {
 				return line[j]
 			}
 		}

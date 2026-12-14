@@ -31,9 +31,11 @@ type uiHarness struct {
 func newUIHarness(t *testing.T) *uiHarness {
 	h := &uiHarness{t: t, now: time.Unix(1000, 0)}
 	h.u = New(func(a system.Action) { h.actions = append(h.actions, a) })
-	old := openFolder
+	oldFolder, oldFile, oldURL := openFolder, openFile, openURL
 	openFolder = func(dir string) { h.opened = append(h.opened, dir) }
-	t.Cleanup(func() { openFolder = old })
+	openFile = func(path, _ string) { h.opened = append(h.opened, path) }
+	openURL = func(url string) { h.opened = append(h.opened, url) }
+	t.Cleanup(func() { openFolder, openFile, openURL = oldFolder, oldFile, oldURL })
 	h.frame()
 	h.frame()
 	return h

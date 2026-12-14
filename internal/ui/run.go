@@ -4,17 +4,23 @@ import (
 	"gioui.org/app"
 	"gioui.org/op"
 	"gioui.org/text"
+
+	"github.com/eppic/ytBATCH/internal/config"
 )
 
 // Run shows the main window and returns when it is closed.
 func Run(w *app.Window) error {
+	u := New(w.Perform)
+	u.UseSettings(config.Path())
+	minW, minH := u.MinSize()
 	w.Option(
 		app.Title(windowTitle(scrHome.title())),
 		app.Size(defaultWinWidth, defaultWinHeight),
-		app.MinSize(minWinWidth, minWinHeight), // zoom 100 %
+		app.MinSize(minW, minH),
 		app.Decorated(false),
 	)
-	u := New(w.Perform)
+	// Position, size and maximized are restored once the window exists.
+	setRestoreWindow(u.Window())
 
 	// Index the system fonts in the background, so the first frame only
 	// waits for the embedded font.
@@ -29,10 +35,12 @@ func Run(w *app.Window) error {
 	var ops op.Ops
 	first := true
 	title := u.Title()
-	minW, minH := u.MinSize()
 	for {
 		switch e := w.Event().(type) {
 		case app.DestroyEvent:
+			if win, ok := closedWindow(); ok {
+				u.SaveWindow(win)
+			}
 			return e.Err
 		case app.ConfigEvent:
 			u.SetMaximized(e.Config.Mode == app.Maximized)

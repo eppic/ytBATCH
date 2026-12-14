@@ -128,11 +128,11 @@ func (u *UI) updateHome(gtx layout.Context) {
 		do func()
 	}{
 		{&h.action, withLink(scrAction)},
-		{&h.audio, withLink(scrDownloadAudio)},
-		{&h.video, withLink(scrDownloadVideo)},
+		{&h.audio, withLink(u.downloadScreen(scrDownloadAudio, scrAudioFormat, false))},
+		{&h.video, withLink(u.downloadScreen(scrDownloadVideo, scrVideoFormat, false))},
 		{&h.list, withLink(scrListAll)},
 		{&h.prefs, func() { u.show(scrPreferences) }},
-		{&h.dir, func() { openFolder(downloadDir()) }},
+		{&h.dir, func() { openFolder(u.downloadDir()) }},
 		{&h.exit, func() { u.perform(system.ActionClose) }},
 	} {
 		if a.p.update(gtx, &u.kb) {
@@ -334,9 +334,9 @@ func (u *UI) homeDownload(gtx layout.Context) layout.Dimensions {
 			return label(gtx, u.shaper, textStyle{Size: 11, Color: colMuted, Tracking: 1}, "DOWNLOAD NOW")
 		}),
 		layout.Rigid(layout.Spacer{Height: 4}.Layout),
-		row(&h.audio, "A", "Audio", defaultAudioFormat),
+		row(&h.audio, "A", "Audio", homeFormat(u.st.s.DefaultAudio)),
 		layout.Rigid(layout.Spacer{Height: 2}.Layout),
-		row(&h.video, "V", "Video", defaultVideoFormat),
+		row(&h.video, "V", "Video", homeFormat(u.st.s.DefaultVideo)),
 		layout.Rigid(layout.Spacer{Height: 2}.Layout),
 		row(&h.list, "L", "List All...", ""),
 	)
@@ -391,4 +391,13 @@ func (u *UI) smallCap(name string) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		return drawKeycap(gtx, u.shaper, capSmall, name, false)
 	}
+}
+
+// homeFormat is the gray format after Audio and Video in DOWNLOAD NOW.
+// Without a default format the format menu comes first.
+func homeFormat(f string) string {
+	if f == "none" {
+		return ""
+	}
+	return f
 }

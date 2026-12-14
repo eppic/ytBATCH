@@ -28,6 +28,7 @@ type UI struct {
 	kb        keyboard
 	focused   bool // the window has the focus
 	zoom      zoom
+	st        store // settings
 
 	mouseTag   bool      // tag for watching the mouse over the whole window
 	mousePos   f32.Point // where the mouse was last seen
@@ -40,6 +41,7 @@ type UI struct {
 	cur    screenID
 	home   home
 	action action
+	prefs  prefs
 	stub   stub
 }
 
@@ -56,6 +58,7 @@ func New(perform func(system.Action)) *UI {
 		accent:   readableAccent(accent),
 		isoEnter: isoKeyboard(),
 		logo:     newLogo(),
+		st:       newStore(""),
 	}
 	u.home.field = newLinkField()
 	u.show(scrHome)
@@ -74,6 +77,10 @@ func (u *UI) SetMaximized(m bool) { u.maximized = m }
 func (u *UI) SetFocused(f bool) {
 	if f && !u.focused {
 		u.home.autoPaste = true
+		// The settings file may have been edited meanwhile.
+		if u.st.reload() {
+			u.applySettings()
+		}
 	}
 	if !f {
 		u.kb.reset()
@@ -82,7 +89,7 @@ func (u *UI) SetFocused(f bool) {
 }
 
 // Title is the OS window title for the current screen.
-func (u *UI) Title() string { return windowTitle(u.cur.title()) }
+func (u *UI) Title() string { return windowTitle(u.screenTitle()) }
 
 // MinSize is the smallest window size that shows all of Home. It grows
 // with the zoom.
@@ -97,11 +104,15 @@ func (u *UI) Layout(gtx layout.Context) layout.Dimensions {
 	defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()
 	event.Op(gtx.Ops, &u.mouseTag)
 	u.zoom.update(gtx)
+	if pct := zoomPercent(u.zoom.level); pct != u.st.s.Zoom {
+		u.st.s.Zoom = pct
+		u.st.save()
+	}
 	u.update(u.zoom.apply(gtx))
 	paint.Fill(gtx.Ops, colBackground)
 	name := ""
 	if u.cur != scrHome {
-		name = u.cur.title()
+		name = u.screenTitle()
 	}
 	d := layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {

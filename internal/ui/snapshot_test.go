@@ -218,3 +218,27 @@ func TestActionSheet(t *testing.T) {
 		})
 	}
 }
+
+// TestPrefsSheet draws Preferences as in the design's artboard, which is
+// 720 high, and in the default and the smallest window.
+func TestPrefsSheet(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		w, h  int
+		scale float32
+	}{
+		{"prefs", 880, 720, 1},
+		{"prefs-600", 880, 600, 1},
+		{"prefs-150", 880, 720, 1.5},
+		{"prefs-small", 560, 520, 1},
+	} {
+		u := New(func(system.Action) {})
+		u.show(scrPreferences)
+		snapshotFrames(t, tt.name, tt.w, tt.h, tt.scale, 3, func(gtx layout.Context, frame int) {
+			if frame == 1 {
+				gtx.Execute(key.FocusCmd{Tag: &u.prefs.openAfter})
+			}
+			u.Layout(gtx)
+		})
+	}
+}

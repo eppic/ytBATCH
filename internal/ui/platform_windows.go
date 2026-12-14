@@ -60,6 +60,9 @@ var (
 func platformEvent(e event.Event) {
 	if v, ok := e.(app.Win32ViewEvent); ok && v.HWND != 0 && prevWndProc == 0 {
 		prevWndProc, _, _ = procSetWindowLongPtrW.Call(v.HWND, gwlpWndProc, syscall.NewCallback(altWndProc))
+		// The window's thread waits for this event to be handled, so a
+		// call that sends it a message would deadlock: post instead.
+		procPostMessageW.Call(v.HWND, wmRestorePlacement, 0, 0)
 	}
 }
 
@@ -76,6 +79,11 @@ func platformEvent(e event.Event) {
 // Esc. Outside of that, Alt+Esc works as usual.
 func altWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	switch msg {
+	case wmRestorePlacement:
+		restoreWindow(hwnd)
+		return 0
+	case wmDestroy:
+		saveClosedWindow(hwnd)
 	case wmSysKeyDown:
 		if wParam != vkMenu && wParam != vkLMenu && wParam != vkRMenu && wParam != vkEscape {
 			grabAltEsc(hwnd, true)

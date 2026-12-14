@@ -21,6 +21,7 @@ const (
 	scrAudioFormat // format menus, before a download with Change Format TRUE
 	scrVideoFormat
 	scrCustomOptions // the custom options prompt of the action menu
+	scrPlaceholder   // any other screen of a later step, see showStub
 )
 
 // title is the screen's name, as in 2.9.3. It shows in the title bar
@@ -56,6 +57,20 @@ func (s screenID) stubNote() string {
 	return "This screen is built in a later step."
 }
 
+// showStub shows a placeholder for a screen of a later step.
+func (u *UI) showStub(title, note string) {
+	u.show(scrPlaceholder)
+	u.stub.title, u.stub.note = title, note
+}
+
+// screenTitle is the current screen's name.
+func (u *UI) screenTitle() string {
+	if u.cur == scrPlaceholder {
+		return u.stub.title
+	}
+	return u.cur.title()
+}
+
 // show switches to screen s.
 func (u *UI) show(s screenID) {
 	prev := u.cur
@@ -66,6 +81,8 @@ func (u *UI) show(s screenID) {
 		u.home.enter = true
 	case scrAction:
 		u.action.enter = true
+	case scrPreferences:
+		u.prefs.enter = true
 	default:
 		u.stub.enter = true
 		u.stub.from = prev
@@ -82,6 +99,8 @@ func (u *UI) update(gtx layout.Context) {
 			u.updateHome(gtx)
 		case scrAction:
 			u.updateAction(gtx)
+		case scrPreferences:
+			u.updatePrefs(gtx)
 		default:
 			u.updateStub(gtx)
 		}
@@ -103,6 +122,8 @@ func (u *UI) focusGrid() (navGrid, event.Tag) {
 		return u.home.grid(u.home.field.hasText()), &u.home.field.editor
 	case scrAction:
 		return u.action.grid(), nil
+	case scrPreferences:
+		return u.prefs.grid(), nil
 	}
 	return u.stub.grid(), nil
 }
@@ -113,6 +134,8 @@ func (u *UI) layoutScreen(gtx layout.Context) layout.Dimensions {
 		return u.layoutHome(gtx)
 	case scrAction:
 		return u.layoutAction(gtx)
+	case scrPreferences:
+		return u.layoutPrefs(gtx)
 	default:
 		return u.layoutStub(gtx)
 	}
@@ -131,6 +154,8 @@ func paddingX(gtx layout.Context) unit.Dp {
 // stub stands in for the screens that later steps build.
 type stub struct {
 	from   screenID // Go Back returns there
+	title  string   // scrPlaceholder only
+	note   string
 	back   press
 	enter  bool
 	scroll scroller
@@ -161,11 +186,11 @@ func (u *UI) layoutStub(gtx layout.Context) layout.Dimensions {
 			func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return label(gtx, u.shaper, textStyle{Size: 18, Weight: font.SemiBold, Color: colHeading}, u.cur.title())
+						return label(gtx, u.shaper, textStyle{Size: 18, Weight: font.SemiBold, Color: colHeading}, u.screenTitle())
 					}),
 					layout.Rigid(layout.Spacer{Height: 12}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						return label(gtx, u.shaper, textStyle{Size: 13, Color: colMuted}, u.cur.stubNote())
+						return label(gtx, u.shaper, textStyle{Size: 13, Color: colMuted}, s.noteFor(u.cur))
 					}),
 					layout.Rigid(layout.Spacer{Height: 20}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -174,4 +199,12 @@ func (u *UI) layoutStub(gtx layout.Context) layout.Dimensions {
 				)
 			})
 	})
+}
+
+// noteFor says what the stub stands in for.
+func (s *stub) noteFor(id screenID) string {
+	if id == scrPlaceholder {
+		return s.note
+	}
+	return id.stubNote()
 }
