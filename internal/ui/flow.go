@@ -2,8 +2,10 @@ package ui
 
 import (
 	"image"
+	"math"
 
-	"gioui.org/gesture"
+	"gioui.org/io/event"
+	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -61,11 +63,11 @@ func flow(gtx layout.Context, hgap, vgap unit.Dp, items ...layout.Widget) layout
 
 // scroller shows content that can be taller than the window: the mouse
 // wheel scrolls it, and reveal brings a part of it into view, e.g. the
-// section that just got the keyboard focus.
+// section that just got the keyboard focus. Ctrl+wheel zooms instead.
 type scroller struct {
 	off    int
-	scroll gesture.Scroll
-	want   [2]int // content range to bring into view
+	rest   float32 // wheel distance of less than a pixel
+	want   [2]int  // content range to bring into view
 	reveal bool
 }
 
@@ -76,7 +78,7 @@ func (s *scroller) show(y0, y1 int) {
 
 // layout draws the content. It gets at least the full height, so it can
 // place things at the bottom, and no limit on its height.
-func (s *scroller) layout(gtx layout.Context, w layout.Widget) layout.Dimensions {
+func (s *scroller) layout(gtx layout.Context, z *zoom, w layout.Widget) layout.Dimensions {
 	view := gtx.Constraints.Max
 	cgtx := gtx
 	cgtx.Constraints = layout.Constraints{Min: view, Max: image.Pt(view.X, 1<<24)}
@@ -84,9 +86,30 @@ func (s *scroller) layout(gtx layout.Context, w layout.Widget) layout.Dimensions
 	dims := w(cgtx)
 	call := m.Stop()
 
+	// The filter takes any distance, so Ctrl+wheel also arrives when there
+	// is nothing to scroll.
+	for {
+		e, ok := gtx.Event(pointer.Filter{Target: s, Kinds: pointer.Scroll,
+			ScrollY: pointer.ScrollRange{Min: math.MinInt32, Max: math.MaxInt32}})
+		if !ok {
+			break
+		}
+		pe, ok := e.(pointer.Event)
+		if !ok || pe.Kind != pointer.Scroll {
+			continue
+		}
+		if pe.Modifiers.Contain(key.ModShortcut) {
+			if z.scrolled(pe.Scroll.Y) {
+				gtx.Execute(op.InvalidateCmd{})
+			}
+			continue
+		}
+		s.rest += pe.Scroll.Y
+		n := int(s.rest)
+		s.rest -= float32(n)
+		s.off += n
+	}
 	maxOff := max(dims.Size.Y-view.Y, 0)
-	s.off += s.scroll.Update(gtx.Metric, gtx.Source, gtx.Now, gesture.Vertical,
-		pointer.ScrollRange{}, pointer.ScrollRange{Min: -s.off, Max: maxOff - s.off})
 	if s.reveal {
 		s.reveal = false
 		if s.want[1]-s.off > view.Y {
@@ -99,7 +122,7 @@ func (s *scroller) layout(gtx layout.Context, w layout.Widget) layout.Dimensions
 	s.off = min(max(s.off, 0), maxOff)
 
 	defer clip.Rect{Max: view}.Push(gtx.Ops).Pop()
-	s.scroll.Add(gtx.Ops)
+	event.Op(gtx.Ops, s)
 	off := op.Offset(image.Pt(0, -s.off)).Push(gtx.Ops)
 	call.Add(gtx.Ops)
 	off.Pop()

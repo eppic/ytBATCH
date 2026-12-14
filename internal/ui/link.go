@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // cleanLink trims what was typed or pasted into LINK/COMMAND: and removes
@@ -127,6 +128,10 @@ type invalidInput struct {
 	last  int // 1 + index of the last saying, 0 = none yet
 }
 
+// sayingMinLen is the shortest text that gets a saying. Shorter text is
+// more likely a typo, e.g. of a command.
+const sayingMinLen = 3
+
 // message is shown for text that is not a link. Typing "url" or "link"
 // literally gets a hint instead.
 func (v *invalidInput) message(text string) string {
@@ -135,7 +140,7 @@ func (v *invalidInput) message(text string) string {
 	case "url", "link":
 		return msgNeedLink
 	}
-	if v.fails == 1 {
+	if v.fails == 1 || utf8.RuneCountInString(text) < sayingMinLen {
 		return msgInvalidLink
 	}
 	var i int

@@ -33,7 +33,7 @@ const (
 	defaultWinWidth  unit.Dp = 880
 	defaultWinHeight unit.Dp = 600
 	minWinWidth      unit.Dp = 560
-	minWinHeight     unit.Dp = 420
+	minWinHeight     unit.Dp = 520 // Home with the longest message, see TestMinSizeFitsHome
 )
 
 func rgb(c uint32) color.NRGBA {

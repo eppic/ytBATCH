@@ -86,14 +86,16 @@ func (f *linkField) focus(gtx layout.Context) {
 	gtx.Execute(key.FocusCmd{Tag: &f.editor})
 }
 
-// update handles the buttons, the clicks into the field and the clipboard.
-// Call it before the field's layout.
+// update handles the typing, the buttons, the clicks into the field and
+// the clipboard. Call it before the field's layout.
 func (f *linkField) update(gtx layout.Context, kb *keyboard) {
-	// The notice is gone for good once the text changes, even if the same
-	// text comes back later.
-	if f.notice != "" && f.editor.Text() != f.noticeText {
-		f.notice = ""
-	}
+	defer func() {
+		// The notice is gone for good once the text changes, even if the
+		// same text comes back later.
+		if f.notice != "" && f.editor.Text() != f.noticeText {
+			f.notice = ""
+		}
+	}()
 	if f.clear.update(gtx, kb) {
 		f.editor.SetText("")
 		f.focus(gtx)
@@ -148,6 +150,14 @@ func (f *linkField) update(gtx layout.Context, kb *keyboard) {
 		}
 		if ke, ok := e.(key.Event); ok && ke.State == key.Press {
 			f.requestPaste(gtx, pasteInsert)
+		}
+	}
+	// The typing, after the keys above that the field handles itself. The
+	// frame then draws the new text: the hint and the rows below the field
+	// do not lag behind.
+	for {
+		if _, ok := f.editor.Update(gtx); !ok {
+			break
 		}
 	}
 	for {

@@ -151,15 +151,19 @@ func TestHomeSheet(t *testing.T) {
 		name  string
 		w, h  int
 		scale float32
+		zoom  int
 	}{
-		{"home", 880, 600, 1},
-		{"home-150", 880, 600, 1.5},
-		{"home-small", 560, 420, 1},
-		{"home-narrow", 400, 320, 1},
-		{"home-tiny", 300, 240, 1},
+		{"home", 880, 600, 1, 0},
+		{"home-150", 880, 600, 1.5, 0},
+		{"home-small", 560, 520, 1, 0},
+		{"home-narrow", 400, 320, 1, 0},
+		{"home-tiny", 300, 240, 1, 0},
+		{"home-zoom-125", 700, 650, 1, 2},
+		{"home-zoom-80", 448, 422, 1, -2},
 	} {
 		u := New(func(system.Action) {})
 		u.isoEnter = true
+		u.zoom.level = tt.zoom
 		snapshotFrames(t, tt.name, tt.w, tt.h, tt.scale, 3, func(gtx layout.Context, frame int) {
 			f := &u.home.field
 			switch frame {

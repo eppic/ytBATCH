@@ -49,28 +49,6 @@ func (u *UI) updateHome(gtx layout.Context) {
 		}
 	}
 
-	has := f.hasText()
-	// Alt+P and Alt+D are hidden extras. Plain letters go into the field.
-	bindings := []binding{
-		{key: "P", alt: true, p: &h.prefs},
-		{key: "D", alt: true, p: &h.dir},
-	}
-	if has {
-		bindings = append(bindings,
-			binding{key: "A", alt: true, p: &h.audio},
-			binding{key: "V", alt: true, p: &h.video},
-			binding{key: "L", alt: true, p: &h.list})
-	}
-	// Esc empties the field; on an empty field it exits.
-	if u.kb.hotkeys(gtx, bindings) {
-		if f.editor.Text() != "" {
-			f.editor.SetText("")
-			f.focus(gtx)
-		} else {
-			u.perform(system.ActionClose)
-		}
-	}
-
 	// Enter in the field runs what the text says, as in 2.9.3: P, D and X
 	// are commands, anything else goes to the action menu if it is a link.
 	// The target's cap sinks while Enter is down.
@@ -96,8 +74,29 @@ func (u *UI) updateHome(gtx layout.Context) {
 		}
 	}
 
-	navigate(gtx, h.grid(has), !gtx.Focused(&f.editor))
+	navigate(gtx, h.grid(f.hasText()), !gtx.Focused(&f.editor))
 	f.update(gtx, &u.kb)
+
+	// Alt+P and Alt+D are hidden extras. Plain letters go into the field.
+	bindings := []binding{
+		{key: "P", alt: true, p: &h.prefs},
+		{key: "D", alt: true, p: &h.dir},
+	}
+	if f.hasText() {
+		bindings = append(bindings,
+			binding{key: "A", alt: true, p: &h.audio},
+			binding{key: "V", alt: true, p: &h.video},
+			binding{key: "L", alt: true, p: &h.list})
+	}
+	// Esc empties the field; on an empty field it exits.
+	if u.kb.hotkeys(gtx, bindings) {
+		if f.editor.Text() != "" {
+			f.editor.SetText("")
+			f.focus(gtx)
+		} else {
+			u.perform(system.ActionClose)
+		}
+	}
 
 	// The rows below the field need a link; for other text they say why
 	// not.
@@ -179,53 +178,57 @@ func (h *home) grid(has bool) navGrid {
 // Home layout, top to bottom: header, link block, DOWNLOAD NOW, Preferences
 // and Open Download Directory, and the key hints at the bottom.
 func (u *UI) layoutHome(gtx layout.Context) layout.Dimensions {
+	return u.home.scroll.layout(gtx, &u.zoom, u.homeContent)
+}
+
+// homeContent is Home without the scrolling. It is at least as high as
+// the window, so the hints can sit at the bottom.
+func (u *UI) homeContent(gtx layout.Context) layout.Dimensions {
 	h := &u.home
-	return h.scroll.layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		padX, padTop, padBottom := gtx.Dp(paddingX(gtx)), gtx.Dp(4), gtx.Dp(16)
-		gap := gtx.Dp(20)
-		cgtx := gtx
-		cgtx.Constraints = layout.Constraints{Max: image.Pt(max(gtx.Constraints.Max.X-2*padX, 0), 1<<24)}
+	padX, padTop, padBottom := gtx.Dp(paddingX(gtx)), gtx.Dp(4), gtx.Dp(16)
+	gap := gtx.Dp(20)
+	cgtx := gtx
+	cgtx.Constraints = layout.Constraints{Max: image.Pt(max(gtx.Constraints.Max.X-2*padX, 0), 1<<24)}
 
-		sections := []struct {
-			w    layout.Widget
-			tags []event.Tag
-		}{
-			{u.layoutHeader, nil},
-			{u.homeLink, []event.Tag{&h.field.editor, &h.field.clear, &h.field.paste, &h.action}},
-			{u.homeDownload, []event.Tag{&h.audio, &h.video, &h.list}},
-			{u.homeMore, []event.Tag{&h.prefs, &h.dir}},
+	sections := []struct {
+		w    layout.Widget
+		tags []event.Tag
+	}{
+		{u.layoutHeader, nil},
+		{u.homeLink, []event.Tag{&h.field.editor, &h.field.clear, &h.field.paste, &h.action}},
+		{u.homeDownload, []event.Tag{&h.audio, &h.video, &h.list}},
+		{u.homeMore, []event.Tag{&h.prefs, &h.dir}},
+	}
+	y := padTop
+	for i, s := range sections {
+		if i > 0 {
+			y += gap
 		}
-		y := padTop
-		for i, s := range sections {
-			if i > 0 {
-				y += gap
-			}
-			m := op.Record(gtx.Ops)
-			d := s.w(cgtx)
-			call := m.Stop()
-			off := op.Offset(image.Pt(padX, y)).Push(gtx.Ops)
-			call.Add(gtx.Ops)
-			off.Pop()
-			// Keep the element that just got the focus in view.
-			for _, t := range s.tags {
-				if gtx.Focused(t) && t != h.lastFocus {
-					h.lastFocus = t
-					h.scroll.show(y, y+d.Size.Y)
-				}
-			}
-			y += d.Size.Y
-		}
-
-		// The hints sit at the bottom, or below the rest if it is taller.
 		m := op.Record(gtx.Ops)
-		hd := u.homeHints(cgtx)
-		hints := m.Stop()
-		hy := max(y+gap, gtx.Constraints.Min.Y-padBottom-hd.Size.Y)
-		off := op.Offset(image.Pt(padX, hy)).Push(gtx.Ops)
-		hints.Add(gtx.Ops)
+		d := s.w(cgtx)
+		call := m.Stop()
+		off := op.Offset(image.Pt(padX, y)).Push(gtx.Ops)
+		call.Add(gtx.Ops)
 		off.Pop()
-		return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, hy+hd.Size.Y+padBottom)}
-	})
+		// Keep the element that just got the focus in view.
+		for _, t := range s.tags {
+			if gtx.Focused(t) && t != h.lastFocus {
+				h.lastFocus = t
+				h.scroll.show(y, y+d.Size.Y)
+			}
+		}
+		y += d.Size.Y
+	}
+
+	// The hints sit at the bottom, or below the rest if it is taller.
+	m := op.Record(gtx.Ops)
+	hd := u.homeHints(cgtx)
+	hints := m.Stop()
+	hy := max(y+gap, gtx.Constraints.Min.Y-padBottom-hd.Size.Y)
+	off := op.Offset(image.Pt(padX, hy)).Push(gtx.Ops)
+	hints.Add(gtx.Ops)
+	off.Pop()
+	return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, hy+hd.Size.Y+padBottom)}
 }
 
 // layoutHeader draws the logo with the name and the version next to it.
@@ -378,14 +381,10 @@ func (u *UI) homeHints(gtx layout.Context) layout.Dimensions {
 			return label(gtx, u.shaper, textStyle{Size: 11, Color: colMuted}, s)
 		}
 	}
-	plus := func(gtx layout.Context) layout.Dimensions {
-		return label(gtx, u.shaper, textStyle{Size: 12, Color: colMuted}, "+")
-	}
 	return flow(gtx, 18, 6,
-		u.hint(6, u.smallCap("P"), plus, u.smallEnter, text("as before")),
 		u.hint(4, u.smallCap("↑"), u.smallCap("↓"), text("move")),
 		u.hint(4, u.smallCap("Space"), text("select")),
-		u.hint(4, u.smallCap("Esc"), text("while a key is down: cancel")),
+		u.hint(4, u.smallCap("Esc"), text("cancel")),
 	)
 }
 
@@ -407,8 +406,4 @@ func (u *UI) smallCap(name string) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		return drawKeycap(gtx, u.shaper, capSmall, name, false)
 	}
-}
-
-func (u *UI) smallEnter(gtx layout.Context) layout.Dimensions {
-	return drawEnterCap(gtx, u.shaper, capSmall, u.isoEnter, false)
 }

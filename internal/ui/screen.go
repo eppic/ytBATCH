@@ -87,8 +87,9 @@ func paddingX(gtx layout.Context) unit.Dp {
 
 // stub stands in for the screens that later steps build.
 type stub struct {
-	back  press
-	enter bool
+	back   press
+	enter  bool
+	scroll scroller
 }
 
 func (u *UI) updateStub(gtx layout.Context) {
@@ -109,20 +110,22 @@ func (u *UI) updateStub(gtx layout.Context) {
 func (u *UI) layoutStub(gtx layout.Context) layout.Dimensions {
 	s := &u.stub
 	padX := paddingX(gtx)
-	return layout.Inset{Top: 4, Left: padX, Right: padX, Bottom: 16}.Layout(gtx,
-		func(gtx layout.Context) layout.Dimensions {
-			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return label(gtx, u.shaper, textStyle{Size: 18, Weight: font.SemiBold, Color: colHeading}, u.cur.title())
-				}),
-				layout.Rigid(layout.Spacer{Height: 12}.Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return label(gtx, u.shaper, textStyle{Size: 13, Color: colMuted}, "This screen is built in a later step.")
-				}),
-				layout.Rigid(layout.Spacer{Height: 20}.Layout),
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return u.rowOutdent(gtx, &s.back, rowStyle{keys: []string{"B"}, label: "Go Back..."})
-				}),
-			)
-		})
+	return s.scroll.layout(gtx, &u.zoom, func(gtx layout.Context) layout.Dimensions {
+		return layout.Inset{Top: 4, Left: padX, Right: padX, Bottom: 16}.Layout(gtx,
+			func(gtx layout.Context) layout.Dimensions {
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return label(gtx, u.shaper, textStyle{Size: 18, Weight: font.SemiBold, Color: colHeading}, u.cur.title())
+					}),
+					layout.Rigid(layout.Spacer{Height: 12}.Layout),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return label(gtx, u.shaper, textStyle{Size: 13, Color: colMuted}, "This screen is built in a later step.")
+					}),
+					layout.Rigid(layout.Spacer{Height: 20}.Layout),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return u.rowOutdent(gtx, &s.back, rowStyle{keys: []string{"B"}, label: "Go Back..."})
+					}),
+				)
+			})
+	})
 }

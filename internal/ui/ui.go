@@ -8,6 +8,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op/paint"
 	"gioui.org/text"
+	"gioui.org/unit"
 
 	"github.com/eppic/ytBATCH/internal/version"
 )
@@ -22,6 +23,7 @@ type UI struct {
 	isoEnter  bool        // draw the Enter cap in the ISO shape
 	kb        keyboard
 	focused   bool // the window has the focus
+	zoom      zoom
 
 	title titleBar
 	logo  *logo
@@ -72,9 +74,15 @@ func (u *UI) SetFocused(f bool) {
 // Title is the OS window title for the current screen.
 func (u *UI) Title() string { return windowTitle(u.cur.title()) }
 
-// Layout handles the input and draws one frame.
+// MinSize is the smallest window size that shows all of Home. It grows
+// with the zoom.
+func (u *UI) MinSize() (w, h unit.Dp) { return u.zoom.minSize() }
+
+// Layout handles the input and draws one frame. The zoom applies to the
+// screen, not to the title bar.
 func (u *UI) Layout(gtx layout.Context) layout.Dimensions {
-	u.update(gtx)
+	u.zoom.update(gtx)
+	u.update(u.zoom.apply(gtx))
 	paint.Fill(gtx.Ops, colBackground)
 	name := ""
 	if u.cur != scrHome {
@@ -84,7 +92,9 @@ func (u *UI) Layout(gtx layout.Context) layout.Dimensions {
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return u.title.layout(gtx, u.shaper, name, u.maximized, u.perform)
 		}),
-		layout.Flexed(1, u.layoutScreen),
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			return u.layoutScreen(u.zoom.apply(gtx))
+		}),
 	)
 }
 

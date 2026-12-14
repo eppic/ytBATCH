@@ -11,7 +11,7 @@ func Run(w *app.Window) error {
 	w.Option(
 		app.Title(windowTitle(scrHome.title())),
 		app.Size(defaultWinWidth, defaultWinHeight),
-		app.MinSize(minWinWidth, minWinHeight),
+		app.MinSize(minWinWidth, minWinHeight), // zoom 100 %
 		app.Decorated(false),
 	)
 	u := New(w.Perform)
@@ -29,6 +29,7 @@ func Run(w *app.Window) error {
 	var ops op.Ops
 	first := true
 	title := u.Title()
+	minW, minH := u.MinSize()
 	for {
 		switch e := w.Event().(type) {
 		case app.DestroyEvent:
@@ -48,6 +49,12 @@ func Run(w *app.Window) error {
 			if t := u.Title(); t != title {
 				title = t
 				w.Option(app.Title(t))
+			}
+			// The zoom changes the minimum size. Windows then also makes
+			// the window larger if it is too small.
+			if mw, mh := u.MinSize(); mw != minW || mh != minH {
+				minW, minH = mw, mh
+				w.Option(app.MinSize(mw, mh))
 			}
 			if first {
 				first = false
