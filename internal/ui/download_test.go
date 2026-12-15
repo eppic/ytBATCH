@@ -1,0 +1,100 @@
+package ui
+
+import (
+	"errors"
+
+	"context"
+	"gioui.org/io/key"
+	"testing"
+	"time"
+
+	"github.com/eppic/ytBATCH/internal/ytdlp"
+)
+
+// fakeDownload replaces yt-dlp: a download runs until h.endDownload.
+func (h *uiHarness) fakeDownload(t *testing.T) {
+	old := runDownload
+	h.dlEnd = make(chan error, 1)
+	runDownload = func(ctx context.Context, r ytdlp.Request, cookies bool, emit func(ytdlp.Event)) error {
+		emit(ytdlp.Event{Title: "Me at the zoo", Phase: "Downloading"})
+		select {
+		case err := <-h.dlEnd:
+			return err
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	h.u.st.s.OutputPath = t.TempDir()
+	t.Cleanup(func() { runDownload = old })
+}
+
+// endDownload lets the running download succeed and waits for its end.
+func (h *uiHarness) endDownload() {
+	h.dlEnd <- nil
+	h.waitDownload()
+}
+
+func (h *uiHarness) waitDownload() {
+	select {
+	case <-h.u.download.shared.done:
+	case <-time.After(2 * time.Second):
+		h.t.Fatal("the download did not end")
+	}
+	h.frame()
+}
+
+func TestDownloadCancelNeedsHold(t *testing.T) {
+	h := newUIHarness(t)
+	h.toAction()
+	h.tap("A", 0)
+	if h.u.cur != scrDownloadAudio || h.u.download.state != dlRunning {
+		t.Fatalf("A opened %q", h.u.screenTitle())
+	}
+	// A short Esc does nothing.
+	h.tap(key.NameEscape, 0)
+	if h.u.cur != scrDownloadAudio || h.u.download.state != dlRunning {
+		t.Fatal("a short Esc cancelled or left")
+	}
+	// Held for the hold time, it cancels.
+	h.queue(key.Event{Name: key.NameEscape, State: key.Press})
+	h.now = h.now.Add(2100 * time.Millisecond)
+	h.frame()
+	h.waitDownload()
+	if h.u.download.state != dlCancelled || h.u.cur != scrDownloadAudio {
+		t.Fatalf("held Esc: state %v on %q", h.u.download.state, h.u.screenTitle())
+	}
+	// The held key's release does not continue; the next key does.
+	h.queue(key.Event{Name: key.NameEscape, State: key.Release})
+	if h.u.cur != scrDownloadAudio {
+		t.Fatal("releasing the held Esc left the screen")
+	}
+	h.tap(key.NameSpace, 0)
+	if h.u.cur != scrHome {
+		t.Fatalf("any key went to %q", h.u.screenTitle())
+	}
+}
+
+func TestDownloadFailsAndOpensFolder(t *testing.T) {
+	h := newUIHarness(t)
+	h.u.st.s.OpenFolderAfterDownload = true
+	h.toAction()
+	h.tap("V", 0)
+	h.tap("D", 0)
+	if len(h.opened) != 1 {
+		t.Fatalf("D opened %v", h.opened)
+	}
+	h.dlEnd <- errors.New("[youtube] x: Video unavailable")
+	h.waitDownload()
+	d := &h.u.download
+	if d.state != dlFailed || d.err != "[youtube] x: Video unavailable" || len(h.opened) != 1 {
+		t.Fatalf("state %v, err %q, opened %v", d.state, d.err, h.opened)
+	}
+	h2 := newUIHarness(t)
+	h2.u.st.s.OpenFolderAfterDownload = true
+	h2.toAction()
+	h2.tap("V", 0)
+	h2.endDownload()
+	if h2.u.download.state != dlDone || len(h2.opened) != 1 {
+		t.Fatalf("done: state %v, opened %v", h2.u.download.state, h2.opened)
+	}
+}

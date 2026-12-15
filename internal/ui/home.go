@@ -121,7 +121,10 @@ func (u *UI) updateHome(gtx layout.Context) {
 			case scrAction:
 				u.openAction(link)
 			case scrListAll:
-				u.openListAll(link, u.st.s.CookiesByDefault)
+				u.openListAll(link, linkOptions{cookies: u.st.s.CookiesByDefault})
+			case scrDownloadAudio, scrDownloadVideo:
+				// DOWNLOAD NOW: the defaults, no options.
+				u.startDownload(u.request(link, s == scrDownloadAudio, linkOptions{}), u.st.s.CookiesByDefault)
 			default:
 				u.show(s)
 			}
@@ -399,6 +402,12 @@ func (u *UI) escLabel() string {
 	if u.cur == scrListAll && u.listAll.state == listLoading {
 		return "cancel" // Esc stops yt-dlp
 	}
+	if u.cur == scrDownloadAudio || u.cur == scrDownloadVideo {
+		if u.download.state == dlRunning {
+			return "cancel" // held, see cancelBox
+		}
+		return "continue" // any key goes back to Home
+	}
 	if u.cur == scrHome {
 		if u.home.field.editor.Text() != "" {
 			return "cancel"
@@ -420,20 +429,35 @@ func (u *UI) escHint(back *press) layout.Widget {
 		// Only Esc shows, also where B and Backspace go back (user,
 		// 2026-12-14). Its cap sinks while any of them is down.
 		esc := u.kb.esc || (back != nil && back.down(&u.kb))
-		parts := []layout.Widget{
+		var parts []layout.Widget
+		if u.downloading() {
+			// Esc cancels a download only when held, like the box says.
+			esc = u.kb.holding(&u.download.cancelKey) != nil
+			if u.holdTime() > 0 {
+				parts = append(parts, func(gtx layout.Context) layout.Dimensions {
+					return label(gtx, u.shaper, textStyle{Size: 11, Color: colMuted}, "hold")
+				})
+			}
+		}
+		parts = append(parts, []layout.Widget{
 			func(gtx layout.Context) layout.Dimensions {
 				return drawKeycap(gtx, u.shaper, capSmall, "Esc", esc)
 			},
 			func(gtx layout.Context) layout.Dimensions {
 				return label(gtx, u.shaper, textStyle{Size: 11, Color: c}, u.escLabel())
 			},
-		}
+		}...)
 		d := u.hint(4, parts...)(gtx)
 		if back != nil {
 			back.add(gtx, d.Size)
 		}
 		return d
 	}
+}
+
+// downloading reports whether a download is running on screen.
+func (u *UI) downloading() bool {
+	return (u.cur == scrDownloadAudio || u.cur == scrDownloadVideo) && u.download.state == dlRunning
 }
 
 // hint lays out parts side by side with gap between them.

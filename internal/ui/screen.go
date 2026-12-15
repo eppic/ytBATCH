@@ -90,6 +90,8 @@ func (u *UI) show(s screenID) {
 		u.remember.enter = true
 	case scrListAll:
 		u.listAll.enter = true
+	case scrDownloadAudio, scrDownloadVideo:
+		u.download.enter = true
 	default:
 		u.stub.enter = true
 		u.stub.from = prev
@@ -112,6 +114,8 @@ func (u *UI) update(gtx layout.Context) {
 			u.updateRemember(gtx)
 		case scrListAll:
 			u.updateListAll(gtx)
+		case scrDownloadAudio, scrDownloadVideo:
+			u.updateDownload(gtx)
 		default:
 			u.updateStub(gtx)
 		}
@@ -141,6 +145,11 @@ func (u *UI) backPress() *press {
 		return &u.remember.back
 	case scrListAll:
 		return &u.listAll.back
+	case scrDownloadAudio, scrDownloadVideo:
+		if u.download.state == dlRunning {
+			return nil // the cancel button takes the clicks
+		}
+		return &u.download.back
 	}
 	return &u.stub.back
 }
@@ -159,6 +168,8 @@ func (u *UI) focusGrid() (navGrid, event.Tag) {
 		return u.remember.grid(), nil
 	case scrListAll:
 		return nil, &u.listAll.field
+	case scrDownloadAudio, scrDownloadVideo:
+		return nil, nil
 	}
 	return u.stub.grid(), nil
 }
@@ -175,6 +186,8 @@ func (u *UI) layoutScreen(gtx layout.Context) layout.Dimensions {
 		return u.layoutRemember(gtx)
 	case scrListAll:
 		return u.layoutListAll(gtx)
+	case scrDownloadAudio, scrDownloadVideo:
+		return u.layoutDownload(gtx)
 	default:
 		return u.layoutStub(gtx)
 	}

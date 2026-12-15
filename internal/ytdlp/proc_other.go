@@ -2,6 +2,16 @@
 
 package ytdlp
 
-import "os/exec"
+import (
+	"os/exec"
+	"syscall"
+)
 
-func hideWindow(*exec.Cmd) {}
+// hideWindow puts yt-dlp into a process group of its own, so cancelling
+// also ends ffmpeg.
+func hideWindow(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+}

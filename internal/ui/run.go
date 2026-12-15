@@ -39,6 +39,7 @@ func Run(w *app.Window) error {
 	for {
 		switch e := w.Event().(type) {
 		case app.DestroyEvent:
+			u.Shutdown() // ends a running yt-dlp
 			if win, ok := closedWindow(); ok {
 				u.SaveWindow(win)
 			}

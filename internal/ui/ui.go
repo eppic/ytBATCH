@@ -46,6 +46,7 @@ type UI struct {
 	prefs    prefs
 	remember remember
 	listAll  listAll
+	download download
 	stub     stub
 }
 

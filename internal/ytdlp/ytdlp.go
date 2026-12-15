@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ErrNotFound means there is no yt-dlp in tools\ and none on the PATH.
@@ -44,6 +45,7 @@ func Find(root string) (string, error) {
 type Options struct {
 	Root    string // the program folder, with tools\ in it
 	Cookies string // cookies.txt to use, or ""
+	Config  string // the yt-dlp config file, used if it exists (downloads only)
 }
 
 // args are the options every run gets: ytBATCH's own deno for YouTube's
@@ -65,6 +67,7 @@ func command(ctx context.Context, exe string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.Env = append(os.Environ(), "PYTHONUTF8=1", "PYTHONIOENCODING=utf-8")
 	hideWindow(cmd)
+	cmd.WaitDelay = 2 * time.Second // a child may keep the output pipe open
 	return cmd
 }
 

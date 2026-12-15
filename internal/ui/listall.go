@@ -59,9 +59,9 @@ type listResult struct {
 }
 
 type listAll struct {
-	link    string
-	cookies bool
-	from    screenID // Go Back returns there
+	link string
+	opts linkOptions // for the download
+	from screenID    // Go Back returns there
 
 	state   listState
 	info    ytdlp.Info
@@ -114,7 +114,7 @@ func fileExists(p string) bool {
 
 // openListAll shows the formats of link. They are asked for once per link
 // (and Cookies setting) in a session; Go Back returns to the current screen.
-func (u *UI) openListAll(link string, cookies bool) {
+func (u *UI) openListAll(link string, opts linkOptions) {
 	l := &u.listAll
 	l.stop()
 	cache := l.cache
@@ -122,7 +122,7 @@ func (u *UI) openListAll(link string, cookies bool) {
 		cache = map[string]ytdlp.Info{}
 	}
 	*l = listAll{
-		link: link, cookies: cookies, from: u.cur, sel: -1, cache: cache,
+		link: link, opts: opts, from: u.cur, sel: -1, cache: cache,
 		field: widget.Editor{SingleLine: true},
 	}
 	if info, ok := cache[l.key()]; ok {
@@ -133,14 +133,14 @@ func (u *UI) openListAll(link string, cookies bool) {
 	u.show(scrListAll)
 }
 
-func (l *listAll) key() string { return l.link + "\x00" + strconv.FormatBool(l.cookies) }
+func (l *listAll) key() string { return l.link + "\x00" + strconv.FormatBool(l.opts.cookies) }
 
 // start runs yt-dlp in the background.
 func (l *listAll) start(wake func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	ch := make(chan listResult, 1)
 	l.state, l.cancel, l.done, l.started = listLoading, cancel, ch, time.Time{}
-	link, cookies, k := l.link, l.cookies, l.key()
+	link, cookies, k := l.link, l.opts.cookies, l.key()
 	go func() {
 		info, err := fetchFormats(ctx, link, cookies)
 		ch <- listResult{key: k, info: info, err: err}
@@ -350,8 +350,7 @@ func (u *UI) updateListAll(gtx layout.Context) {
 	}
 }
 
-// listDownload starts the download of CODE/ID (a stub until the download
-// screen is built).
+// listDownload downloads the format in CODE/ID, with the link's options.
 func (u *UI) listDownload() {
 	l := &u.listAll
 	typed := strings.TrimSpace(l.field.Text())
@@ -359,17 +358,15 @@ func (u *UI) listDownload() {
 		l.notice = "Pick a row or type an ID."
 		return
 	}
-	title := "Download Video"
+	audio := false
 	if f, ok := l.picked(); ok {
-		l.chosen = f.Spec()
-		if f.Audio {
-			title = "Download Audio"
-		}
+		l.chosen, audio = f.Spec(), f.Audio
 	} else {
 		l.chosen = ytdlp.Spec(typed)
 	}
 	l.stop()
-	u.showStub(title, "Downloads with -f "+l.chosen+". The download screen is built in a later step.")
+	o := l.opts
+	u.startDownload(ytdlp.Request{Link: l.link, Audio: audio, Spec: l.chosen, Playlist: o.playlist, Subs: o.subs, Custom: o.custom}, o.cookies)
 }
 
 // Layout: "Formats" with the video's title at the top, the tables in the

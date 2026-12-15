@@ -6,6 +6,8 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/layout"
+
+	"github.com/eppic/ytBATCH/internal/ytdlp"
 )
 
 // action is the action menu for one link (ui/design.md section 7,
@@ -80,7 +82,14 @@ func (u *UI) updateAction(gtx layout.Context) {
 	u.kb.typed = ""
 
 	download := func(direct, withFormat screenID) func() {
-		return func() { u.show(u.downloadScreen(direct, withFormat, a.changeFormat)) }
+		return func() {
+			s := u.downloadScreen(direct, withFormat, a.changeFormat)
+			if s != direct {
+				u.show(s) // the format menu (stub until A9)
+				return
+			}
+			u.startDownload(u.request(a.link, direct == scrDownloadAudio, a.options()), a.cookiesOn)
+		}
 	}
 	// Keys pressed together all act, in the order of the rows. A screen
 	// switch ends the rest.
@@ -91,7 +100,7 @@ func (u *UI) updateAction(gtx layout.Context) {
 	}{
 		{&a.audio, download(scrDownloadAudio, scrAudioFormat)},
 		{&a.video, download(scrDownloadVideo, scrVideoFormat)},
-		{&a.list, func() { u.openListAll(a.link, a.cookiesOn) }},
+		{&a.list, func() { u.openListAll(a.link, a.options()) }},
 		{&a.format, func() { a.changeFormat = !a.changeFormat }},
 		{&a.playlist, func() { a.playlistOn = !a.playlistOn }},
 		{&a.subs, func() { a.subsOn = !a.subsOn }},
@@ -211,6 +220,20 @@ func (u *UI) actionOptions() menuCol {
 		menuItem{p: &a.custom, st: rowStyle{keys: []string{"O"}, label: "Add Custom Options..."}},
 	)
 	return menuCol{heading: "OPTIONS FOR THIS LINK", items: items}
+}
+
+// options are the link's options as set in the menu.
+func (a *action) options() linkOptions {
+	return linkOptions{playlist: a.playlistOn, subs: a.subsOn, cookies: a.cookiesOn, custom: a.customOpts}
+}
+
+// request is a download of link with the default format.
+func (u *UI) request(link string, audio bool, o linkOptions) ytdlp.Request {
+	f := u.st.s.DefaultVideo
+	if audio {
+		f = u.st.s.DefaultAudio
+	}
+	return ytdlp.Request{Link: link, Audio: audio, Format: f, Playlist: o.playlist, Subs: o.subs, Custom: o.custom}
 }
 
 // downloadScreen is where a download starts: the format menu if asked

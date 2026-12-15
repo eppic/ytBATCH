@@ -27,6 +27,7 @@ func main() {
 	scale := flag.Float64("scale", 1, "pixels per dp (1 = 100 %, 1.5 = 150 %)")
 	sysFonts := flag.Bool("sysfonts", false, "also load the system fonts (fallback for CJK and emoji)")
 	maximized := flag.Bool("maximized", false, "draw the window as maximized")
+	screen := flag.String("screen", "home", "screen to draw: home or download")
 	out := flag.String("o", "uisnap.png", "output PNG file")
 	flag.Parse()
 
@@ -44,6 +45,10 @@ func main() {
 		u.SetShaper(ui.NewSystemShaper())
 	}
 
+	if *screen == "download" {
+		u.DemoDownload()
+	}
+
 	var ops op.Ops
 	gtx := layout.Context{
 		Ops:         &ops,
@@ -52,6 +57,8 @@ func main() {
 		Now:         time.Now(),
 	}
 	u.Layout(gtx)
+	ops.Reset()
+	u.Layout(gtx) // a second frame, after the screen switch
 	if err := win.Frame(&ops); err != nil {
 		log.Fatal(err)
 	}

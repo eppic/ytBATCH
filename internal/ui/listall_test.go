@@ -144,13 +144,8 @@ func TestListAllDownloads(t *testing.T) {
 			t.Fatalf("%s: Enter down already ran", tt.code)
 		}
 		h.queue(key.Event{Name: key.NameReturn, State: key.Release})
-		if h.u.cur != scrPlaceholder || h.u.stub.title != tt.title || l.chosen != tt.spec {
+		if h.u.screenTitle() != tt.title || l.chosen != tt.spec || h.u.download.req.Spec != tt.spec {
 			t.Errorf("%s: on %q, chose %q", tt.code, h.u.screenTitle(), l.chosen)
-		}
-		// Back on List All, the formats are still there.
-		h.tap(key.NameEscape, 0)
-		if h.u.cur != scrListAll || l.state != listReady || h.code() != tt.code || h.fetches.Load() != 1 {
-			t.Errorf("%s: back on %q, state %v, code %q, %d runs", tt.code, h.u.screenTitle(), l.state, h.code(), h.fetches.Load())
 		}
 	}
 }
@@ -260,7 +255,7 @@ func TestListAllErrors(t *testing.T) {
 		l.field.SetText("22")
 		h.frame()
 		h.tap(key.NameReturn, 0)
-		if h.u.cur != scrPlaceholder || l.chosen != "22+bestaudio/22" {
+		if h.u.download.req.Spec != "22+bestaudio/22" || l.chosen != "22+bestaudio/22" {
 			t.Errorf("%v: on %q, chose %q", err, h.u.screenTitle(), l.chosen)
 		}
 	}

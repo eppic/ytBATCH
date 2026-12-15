@@ -130,8 +130,13 @@ func TestActionOpensScreens(t *testing.T) {
 			t.Errorf("%v opened %q, want %q", tt.keys, h.u.cur.title(), tt.want.title())
 			continue
 		}
+		want := scrAction
+		if tt.want == scrDownloadAudio || tt.want == scrDownloadVideo {
+			h.endDownload()
+			want = scrHome // after a download any key goes Home
+		}
 		h.tap(key.NameEscape, 0)
-		if h.u.cur != scrAction {
+		if h.u.cur != want {
 			t.Errorf("%v: Esc went to %q", tt.keys, h.u.cur.title())
 		}
 	}

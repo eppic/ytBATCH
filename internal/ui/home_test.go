@@ -24,6 +24,7 @@ import (
 
 // uiHarness runs the whole UI against a real input router.
 type uiHarness struct {
+	dlEnd   chan error
 	t       *testing.T
 	r       input.Router
 	ops     op.Ops
@@ -46,6 +47,7 @@ func newUIHarness(t *testing.T) *uiHarness {
 	openURL = func(url string) { h.opened = append(h.opened, url) }
 	t.Cleanup(func() { openFolder, openFile, openURL = oldFolder, oldFile, oldURL })
 	h.fakeFormats(t)
+	h.fakeDownload(t)
 	h.frame()
 	h.frame()
 	return h
@@ -199,7 +201,8 @@ func TestHomeAltKeys(t *testing.T) {
 	if h.text() != testLink {
 		t.Fatal("the link is gone after Alt+V")
 	}
-	h.tap("B", 0)
+	h.endDownload()
+	h.tap("B", 0) // any key goes back to Home
 	h.tap("D", key.ModAlt)
 	if len(h.opened) != 1 || h.text() != testLink {
 		t.Fatalf("Alt+D: opened %v, text %q", h.opened, h.text())
