@@ -507,10 +507,10 @@ func (u *UI) smallCap(name string) layout.Widget {
 }
 
 // homeFormat is the gray format after Audio and Video in DOWNLOAD NOW.
-// Without a default format the format menu comes first.
+// Without a default format the format menu comes first: "ask".
 func homeFormat(f string) string {
 	if f == "none" {
-		return ""
+		return "ask"
 	}
 	return f
 }

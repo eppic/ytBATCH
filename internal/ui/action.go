@@ -265,10 +265,13 @@ func (u *UI) cookiesMissing(back screenID) {
 }
 
 // formatDetail is the gray format after Audio and Video, e.g. "(mp3)".
-// Without a default format there is none, as in 2.9.3.
+// Without a default format the format menu comes first: "(ask)".
 func formatDetail(f string) string {
-	if f == "" || f == "none" {
+	if f == "" {
 		return ""
+	}
+	if f == "none" {
+		return "(ask)"
 	}
 	return "(" + f + ")"
 }

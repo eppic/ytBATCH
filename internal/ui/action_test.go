@@ -346,3 +346,9 @@ func TestHomeArrowsFromHoveredRow(t *testing.T) {
 		t.Fatal("← after typing left the field")
 	}
 }
+
+func TestFormatAsk(t *testing.T) {
+	if homeFormat("none") != "ask" || formatDetail("none") != "(ask)" || formatDetail("mp3") != "(mp3)" || homeFormat("mp4") != "mp4" {
+		t.Error("a missing default format does not read ask")
+	}
+}
