@@ -61,15 +61,21 @@ func Run(w *app.Window, mode SetupMode) error {
 			gtx := app.NewContext(&ops, e)
 			u.Layout(gtx)
 			e.Frame(gtx.Ops)
+			// On Windows not through w.Option, which would undo Aero
+			// Snap (window_windows.go).
 			if t := u.Title(); t != title {
 				title = t
-				w.Option(app.Title(t))
+				if !setWindowTitle(t) {
+					w.Option(app.Title(t))
+				}
 			}
-			// The zoom changes the minimum size. Windows then also makes
-			// the window larger if it is too small.
+			// The zoom changes the minimum size. The window grows with
+			// it, and shrinks back when the zoom gets smaller again.
 			if mw, mh := u.MinSize(); mw != minW || mh != minH {
 				minW, minH = mw, mh
-				w.Option(app.MinSize(mw, mh))
+				if !setWindowMinSize(mw, mh) {
+					w.Option(app.MinSize(mw, mh))
+				}
 			}
 			if first {
 				first = false

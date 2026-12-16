@@ -63,6 +63,7 @@ var (
 func platformEvent(e event.Event) {
 	if v, ok := e.(app.Win32ViewEvent); ok && v.HWND != 0 && prevWndProc == 0 {
 		prevWndProc, _, _ = procSetWindowLongPtrW.Call(v.HWND, gwlpWndProc, syscall.NewCallback(altWndProc))
+		setWindowHWND(v.HWND)
 		// The window's thread waits for this event to be handled, so a
 		// call that sends it a message would deadlock: post instead.
 		procPostMessageW.Call(v.HWND, wmRestorePlacement, 0, 0)
@@ -87,6 +88,13 @@ func altWndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		return 0
 	case wmDestroy:
 		saveClosedWindow(hwnd)
+		setWindowHWND(0)
+	case wmSetTitle:
+		applyTitle(hwnd)
+		return 0
+	case wmFitMinSize:
+		fitToMinSize(hwnd)
+		return 0
 	case wmPointerLeave:
 		// Gio ignores the mouse leaving the window, so rows and the scroll
 		// bar under it stayed highlighted. Pass it on as a move to where
@@ -169,7 +177,7 @@ func monitorWork(mon uintptr) (winRect, bool) {
 }
 
 // keepOnScreen moves the window back onto the screen when it grows by
-// itself, because a larger zoom raised the minimum size. When the user
+// itself, because a larger zoom raised the minimum size (fitToMinSize). When the user
 // resizes it, it stays where it is.
 func keepOnScreen(hwnd, lParam uintptr) {
 	// lParam points to memory of Windows, not of Go.
@@ -203,15 +211,19 @@ func keepOnScreen(hwnd, lParam uintptr) {
 	}
 }
 
-// fitMinSize keeps the minimum window size within the screen's work area.
-// A large zoom can ask for more than the screen has; then Home scrolls.
+// fitMinSize sets the minimum window size (ours, once set; see
+// setWindowMinSize) and keeps it within the screen's work area. A large
+// zoom can ask for more than the screen has; then Home scrolls.
 func fitMinSize(hwnd, lParam uintptr) {
+	// lParam points to memory of Windows, not of Go.
+	mm := *(**minMaxInfo)(unsafe.Pointer(&lParam))
+	if w, h, ok := minSizePx(hwnd); ok {
+		mm.minTrackSize = winPoint{w, h}
+	}
 	work, ok := workArea(hwnd)
 	if !ok {
 		return
 	}
-	// lParam points to memory of Windows, not of Go.
-	mm := *(**minMaxInfo)(unsafe.Pointer(&lParam))
 	mm.minTrackSize.x = min(mm.minTrackSize.x, work.right-work.left)
 	mm.minTrackSize.y = min(mm.minTrackSize.y, work.bottom-work.top)
 }
