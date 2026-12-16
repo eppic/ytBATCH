@@ -116,10 +116,10 @@ func TestActionOpensScreens(t *testing.T) {
 	}{
 		{[]key.Name{"A"}, scrDownloadAudio},
 		{[]key.Name{"V"}, scrDownloadVideo},
-		{[]key.Name{"F", "A"}, scrAudioFormat},
-		{[]key.Name{"F", "V"}, scrVideoFormat},
+		{[]key.Name{"F", "A"}, scrMenu},
+		{[]key.Name{"F", "V"}, scrMenu},
 		{[]key.Name{"L"}, scrListAll},
-		{[]key.Name{"O"}, scrCustomOptions},
+		{[]key.Name{"O"}, scrPrompt},
 	} {
 		h := newUIHarness(t)
 		h.toAction()

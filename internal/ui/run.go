@@ -8,21 +8,25 @@ import (
 	"github.com/eppic/ytBATCH/internal/config"
 )
 
-// Run shows the main window and returns when it is closed.
-func Run(w *app.Window) error {
+// Run shows the main window and returns when it is closed. mode starts
+// the installer or the uninstaller instead of Home.
+func Run(w *app.Window, mode SetupMode) error {
 	u := New(w.Perform)
 	u.wake = w.Invalidate
 	u.UseSettings(config.Path())
 	minW, minH := u.MinSize()
 	w.Option(
-		app.Title(windowTitle(scrHome.title())),
+		app.Title(u.Title()),
 		app.Size(defaultWinWidth, defaultWinHeight),
 		app.MinSize(minW, minH),
 		app.Decorated(false),
 	)
 	// Position, size and maximized are restored once the window exists.
 	setRestoreWindow(u.RestoreWindow())
-	u.StartUpdateCheck()
+	if mode == SetupNone {
+		u.StartUpdateCheck()
+	}
+	u.StartSetup(mode)
 
 	// Index the system fonts in the background, so the first frame only
 	// waits for the embedded font.

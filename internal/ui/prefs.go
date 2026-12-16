@@ -104,7 +104,7 @@ func (u *UI) updatePrefs(gtx layout.Context) {
 		{"U", &p.checkNow, func() { u.checkForUpdates(true) }},
 		{"E", &p.banner, toggle(&s.ShowUpdateBanner)},
 		{"H", &p.history, toggle(&s.KeepHistory)},
-		{"L", &p.language, later("Language", "The language picker is built in a later step.")},
+		{"L", &p.language, u.openLanguage},
 		{"C", &p.openConfig, func() {
 			u.st.save() // the file exists and shows the current values
 			openFile(u.st.path, "")
@@ -114,8 +114,8 @@ func (u *UI) updatePrefs(gtx layout.Context) {
 		{"R", &p.openRoot, func() { openFolder(config.RootDir()) }},
 		{"X", &p.openDir, func() { openFolder(u.downloadDir()) }},
 		{"G", &p.openGitHub, func() { openURL(githubURL) }},
-		{"F", &p.formats, later("Set Default Formats", "The default format menus are built in a later step.")},
-		{"P", &p.outputPath, later("Change Output Path", "The output path prompt is built in a later step.")},
+		{"F", &p.formats, func() { u.openDefaultFormats(-1) }},
+		{"P", &p.outputPath, u.openOutputPath},
 		{"O", &p.openAfter, toggle(&s.OpenFolderAfterDownload)},
 		{"K", &p.cookies, toggle(&s.CookiesByDefault)},
 		{"T", &p.thumbnail, toggle(&s.EmbedThumbnail)},

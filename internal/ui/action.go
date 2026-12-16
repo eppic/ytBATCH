@@ -7,6 +7,7 @@ import (
 	"gioui.org/io/key"
 	"gioui.org/layout"
 
+	"github.com/eppic/ytBATCH/internal/config"
 	"github.com/eppic/ytBATCH/internal/ytdlp"
 )
 
@@ -81,14 +82,9 @@ func (u *UI) updateAction(gtx layout.Context) {
 	navigate(gtx, &u.kb, g, true, nil)
 	u.kb.typed = ""
 
-	download := func(direct, withFormat screenID) func() {
+	download := func(audio bool) func() {
 		return func() {
-			s := u.downloadScreen(direct, withFormat, a.changeFormat)
-			if s != direct {
-				u.show(s) // the format menu (stub until A9)
-				return
-			}
-			u.startDownload(u.request(a.link, direct == scrDownloadAudio, a.options()), a.cookiesOn)
+			u.downloadOrPick(pendingDownload{link: a.link, audio: audio, opts: a.options(), cookies: a.cookiesOn, from: scrAction}, a.changeFormat)
 		}
 	}
 	// Keys pressed together all act, in the order of the rows. A screen
@@ -98,14 +94,21 @@ func (u *UI) updateAction(gtx layout.Context) {
 		p  *press
 		do func()
 	}{
-		{&a.audio, download(scrDownloadAudio, scrAudioFormat)},
-		{&a.video, download(scrDownloadVideo, scrVideoFormat)},
+		{&a.audio, download(true)},
+		{&a.video, download(false)},
 		{&a.list, func() { u.openListAll(a.link, a.options()) }},
 		{&a.format, func() { a.changeFormat = !a.changeFormat }},
 		{&a.playlist, func() { a.playlistOn = !a.playlistOn }},
 		{&a.subs, func() { a.subsOn = !a.subsOn }},
-		{&a.cookies, func() { a.cookiesOn = !a.cookiesOn }},
-		{&a.custom, func() { u.show(scrCustomOptions) }},
+		{&a.cookies, func() {
+			// Cookies need cfg\cookies.txt, as in 2.9.3.
+			if !a.cookiesOn && !fileExists(cookiesPath()) {
+				u.cookiesMissing()
+				return
+			}
+			a.cookiesOn = !a.cookiesOn
+		}},
+		{&a.custom, u.openCustomOptions},
 		{&a.back, func() { u.show(scrHome) }},
 	} {
 		if r.p.update(gtx, &u.kb) {
@@ -236,18 +239,23 @@ func (u *UI) request(link string, audio bool, o linkOptions) ytdlp.Request {
 	return ytdlp.Request{Link: link, Audio: audio, Format: f, Playlist: o.playlist, Subs: o.subs, Custom: o.custom}
 }
 
-// downloadScreen is where a download starts: the format menu if asked
-// for, or if there is no default format, as in 2.9.3; otherwise the
-// download itself.
-func (u *UI) downloadScreen(direct, withFormat screenID, changeFormat bool) screenID {
-	def := u.st.s.DefaultAudio
-	if direct == scrDownloadVideo {
-		def = u.st.s.DefaultVideo
-	}
-	if changeFormat || def == "none" {
-		return withFormat
-	}
-	return direct
+// cookiesMissing is the message of 2.9.3 when cfg\cookies.txt is not
+// there. Cookies stay FALSE.
+func (u *UI) cookiesMissing() {
+	u.openMenu(menuScreen{
+		title:   scrAction.title(),
+		heading: "Cookies",
+		alert:   "cookies.txt not found.",
+		text: []string{
+			`Download the extension "cookies.txt" for your browser and export your cookies into "ytBATCH\cfg" as cookies.txt. Then turn Cookies on again.`,
+			`The folder: "` + config.Dir() + `"`,
+		},
+		items: []choice{{key: "O", label: "Open cfg Folder...", do: func() {
+			openFolder(config.Dir())
+			u.show(scrAction)
+		}}},
+		back: func() { u.show(scrAction) },
+	}, -1)
 }
 
 // formatDetail is the gray format after Audio and Video, e.g. "(mp3)".

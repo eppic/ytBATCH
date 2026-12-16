@@ -2,6 +2,8 @@ package ui
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 
 	"image"
@@ -51,6 +53,14 @@ func newUIHarness(t *testing.T) *uiHarness {
 	h.fakeFormats(t)
 	h.fakeDownload(t)
 	h.fakeCheck(t)
+	// A cookies.txt, so Cookies can be switched on.
+	cookies := filepath.Join(t.TempDir(), "cookies.txt")
+	if err := os.WriteFile(cookies, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	oldCookies := cookiesPath
+	cookiesPath = func() string { return cookies }
+	t.Cleanup(func() { cookiesPath = oldCookies })
 	h.frame()
 	h.frame()
 	return h

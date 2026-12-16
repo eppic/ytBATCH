@@ -102,7 +102,7 @@ func (u *UI) updateHome(gtx layout.Context) {
 	// The rows below the field need a link. Other text is cleared, as the
 	// old console prompt did, and the message says why (Ctrl+Z brings the
 	// text back).
-	withLink := func(s screenID) func() {
+	withLink := func(open func(link string)) func() {
 		return func() {
 			link := cleanLink(f.text())
 			if !isLink(link) {
@@ -118,17 +118,13 @@ func (u *UI) updateHome(gtx layout.Context) {
 			// Back on Home the link is selected, as after a paste, so the
 			// next one replaces it (user, 2026-12-14).
 			f.editor.SetCaret(f.editor.Len(), 0)
-			switch s {
-			case scrAction:
-				u.openAction(link)
-			case scrListAll:
-				u.openListAll(link, linkOptions{cookies: u.st.s.CookiesByDefault})
-			case scrDownloadAudio, scrDownloadVideo:
-				// DOWNLOAD NOW: the defaults, no options.
-				u.startDownload(u.request(link, s == scrDownloadAudio, linkOptions{}), u.st.s.CookiesByDefault)
-			default:
-				u.show(s)
-			}
+			open(link)
+		}
+	}
+	// DOWNLOAD NOW: the default format, no options.
+	now := func(audio bool) func(string) {
+		return func(link string) {
+			u.downloadOrPick(pendingDownload{link: link, audio: audio, cookies: u.st.s.CookiesByDefault, from: scrHome}, false)
 		}
 	}
 	var run func()
@@ -137,10 +133,12 @@ func (u *UI) updateHome(gtx layout.Context) {
 		p  *press
 		do func()
 	}{
-		{&h.action, withLink(scrAction)},
-		{&h.audio, withLink(u.downloadScreen(scrDownloadAudio, scrAudioFormat, false))},
-		{&h.video, withLink(u.downloadScreen(scrDownloadVideo, scrVideoFormat, false))},
-		{&h.list, withLink(scrListAll)},
+		{&h.action, withLink(u.openAction)},
+		{&h.audio, withLink(now(true))},
+		{&h.video, withLink(now(false))},
+		{&h.list, withLink(func(link string) {
+			u.openListAll(link, linkOptions{cookies: u.st.s.CookiesByDefault})
+		})},
 		{&h.prefs, func() { u.show(scrPreferences) }},
 		{&h.dir, func() { openFolder(u.downloadDir()) }},
 		{&h.exit, func() { u.perform(system.ActionClose) }},
@@ -368,6 +366,9 @@ func (u *UI) homeMore(gtx layout.Context) layout.Dimensions {
 // has text (Esc empties it). If the window is too narrow, the right part
 // goes below.
 func (u *UI) menuHints(gtx layout.Context, back *press) layout.Dimensions {
+	if u.cur == scrSetup {
+		return layout.Dimensions{} // no keys while installing
+	}
 	text := func(s string) layout.Widget {
 		return func(gtx layout.Context) layout.Dimensions {
 			return label(gtx, u.shaper, textStyle{Size: 11, Color: colMuted}, s)
@@ -416,6 +417,14 @@ func (u *UI) menuHints(gtx layout.Context, back *press) layout.Dimensions {
 
 // escLabel says what Esc does on the current screen.
 func (u *UI) escLabel() string {
+	switch u.cur {
+	case scrMenu:
+		if u.menu.esc != "" {
+			return u.menu.esc
+		}
+	case scrPrompt:
+		return "cancel" // Esc drops what was typed
+	}
 	if u.cur == scrListAll && u.listAll.state == listLoading {
 		return "cancel" // Esc stops yt-dlp
 	}

@@ -91,7 +91,7 @@ func TestPrefsOpen(t *testing.T) {
 }
 
 func TestPrefsLaterSteps(t *testing.T) {
-	for _, k := range []key.Name{"S", "L", "F", "P"} {
+	for _, k := range []key.Name{"S"} {
 		h := newUIHarness(t)
 		h.toPrefs()
 		h.tap(k, 0)
@@ -139,7 +139,7 @@ func TestSettingsApply(t *testing.T) {
 		t.Fatalf("zoom %d after editing the file", zoomPercent(h.u.zoom.level))
 	}
 	h.tap("A", key.ModAlt)
-	if h.u.cur != scrAudioFormat {
+	if h.u.cur != scrMenu || h.u.menu.heading != "Select Audio Format" {
 		t.Fatalf("Alt+A without a default format opened %q", h.u.screenTitle())
 	}
 }

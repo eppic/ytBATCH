@@ -345,3 +345,57 @@ func TestBannerSheet(t *testing.T) {
 		})
 	}
 }
+
+// TestA9Sheet draws the screens without an artboard: menus, messages,
+// prompts and the installer.
+func TestA9Sheet(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		w, h int
+		open func(u *UI)
+	}{
+		{"a9-audio-format", 880, 600, func(u *UI) {
+			u.openFormatMenu(pendingDownload{link: testLink, audio: true, from: scrAction})
+		}},
+		{"a9-video-format-small", 560, 520, func(u *UI) {
+			u.openFormatMenu(pendingDownload{link: testLink, from: scrAction})
+		}},
+		{"a9-default-formats", 880, 600, func(u *UI) { u.openDefaultFormats(0) }},
+		{"a9-default-audio", 880, 600, func(u *UI) { u.openDefaultFormat(true) }},
+		{"a9-language", 880, 600, func(u *UI) { u.openLanguage() }},
+		{"a9-cookies", 880, 600, func(u *UI) { u.cookiesMissing() }},
+		{"a9-custom-options", 880, 600, func(u *UI) {
+			u.action = action{link: testLink, customOpts: "--embed-chapters"}
+			u.openCustomOptions()
+			u.prompt.notice = `"-f" is set by the menu: use Change Format or List All.`
+		}},
+		{"a9-custom-options-small", 560, 520, func(u *UI) {
+			u.action = action{link: testLink}
+			u.openCustomOptions()
+		}},
+		{"a9-output-path", 880, 600, func(u *UI) { u.openOutputPath() }},
+		{"a9-install", 880, 600, func(u *UI) {
+			u.StartSetup(SetupInstall)
+			u.setup.start = time.Now().Add(-2200 * time.Millisecond) // yt-dlp at about half
+		}},
+		{"a9-uninstall", 880, 600, func(u *UI) { u.StartSetup(SetupUninstall) }},
+		{"a9-uninstalled", 880, 600, func(u *UI) {
+			u.setup = setup{uninstall: true, steps: uninstallSteps, start: time.Now().Add(-time.Minute)}
+			u.show(scrSetup)
+		}},
+		{"a9-download-failed", 880, 600, func(u *UI) {
+			u.DemoDownload()
+			u.download.state, u.download.phase = dlFailed, "Failed"
+			u.download.err = "[youtube] dQw4w9WgXcQ: Unable to download webpage: <urlopen error [Errno 11001] getaddrinfo failed> (caused by URLError(gaierror(11001, 'getaddrinfo failed')))"
+		}},
+	} {
+		u := New(func(system.Action) {})
+		u.isoEnter = true
+		snapshotFrames(t, tt.name, tt.w, tt.h, 1, 3, func(gtx layout.Context, frame int) {
+			if frame == 0 {
+				tt.open(u)
+			}
+			u.Layout(gtx)
+		})
+	}
+}

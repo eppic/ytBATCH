@@ -483,7 +483,20 @@ func (u *UI) downloadProgress(gtx layout.Context) layout.Dimensions {
 	st.add(gtx, func(gtx layout.Context) layout.Dimensions {
 		switch d.state {
 		case dlFailed:
-			return paragraph(gtx, u.shaper, textStyle{Size: 12, Color: colError}, d.err)
+			// A sentence that says what to do, if the error is a known
+			// one, then yt-dlp's own message.
+			why := ytdlp.Explain(d.err)
+			if why == "" {
+				return paragraph(gtx, u.shaper, textStyle{Size: 12, Color: colError}, d.err)
+			}
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return paragraph(gtx, u.shaper, textStyle{Size: 13, Color: colError}, why)
+				}),
+				layout.Rigid(layout.Spacer{Height: 4}.Layout),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return paragraph(gtx, u.shaper, textStyle{Size: 12, Color: colMuted}, d.err)
+				}))
 		case dlCancelled:
 			return label(gtx, u.shaper, textStyle{Size: 12, Color: colSecondary}, "The download was cancelled.")
 		}

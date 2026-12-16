@@ -41,12 +41,16 @@ type UI struct {
 	logo  *logo
 
 	cur      screenID
+	shown    int // counts screen switches
 	home     home
 	action   action
 	prefs    prefs
 	remember remember
 	listAll  listAll
 	download download
+	menu     menuScreen
+	prompt   promptScreen
+	setup    setup
 	stub     stub
 	banner   banner // the update banner on Home, and the update check
 }

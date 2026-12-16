@@ -19,10 +19,10 @@ const (
 	scrDownloadVideo
 	scrPreferences
 	scrRemember    // Preferences → Remember Window and Zoom
-	scrAudioFormat // format menus, before a download with Change Format TRUE
-	scrVideoFormat
-	scrCustomOptions // the custom options prompt of the action menu
-	scrPlaceholder   // any other screen of a later step, see showStub
+	scrMenu        // a simple menu screen (menu.go): format menus, messages, …
+	scrPrompt      // a text prompt (prompt.go): custom options, output path
+	scrSetup       // install or uninstall progress (setup.go)
+	scrPlaceholder // any other screen of a later step, see showStub
 )
 
 // title is the screen's name, as in 2.9.3. It shows in the title bar
@@ -33,31 +33,16 @@ func (s screenID) title() string {
 		return "Enter Action"
 	case scrListAll:
 		return "Choose Format"
-	case scrDownloadAudio, scrAudioFormat:
+	case scrDownloadAudio:
 		return "Download Audio"
-	case scrDownloadVideo, scrVideoFormat:
+	case scrDownloadVideo:
 		return "Download Video"
-	case scrCustomOptions:
-		return "Add Custom Options"
 	case scrPreferences:
 		return "Preferences"
 	case scrRemember:
 		return "Remember Window and Zoom"
 	}
 	return "Enter Link"
-}
-
-// stubNote says what a stub stands in for.
-func (s screenID) stubNote() string {
-	switch s {
-	case scrAudioFormat:
-		return "The audio format menu is built in a later step."
-	case scrVideoFormat:
-		return "The video format menu is built in a later step."
-	case scrCustomOptions:
-		return "The custom options prompt is built in a later step."
-	}
-	return "This screen is built in a later step."
 }
 
 // showStub shows a placeholder for a screen of a later step.
@@ -68,8 +53,18 @@ func (u *UI) showStub(title, note string) {
 
 // screenTitle is the current screen's name.
 func (u *UI) screenTitle() string {
-	if u.cur == scrPlaceholder {
+	switch u.cur {
+	case scrPlaceholder:
 		return u.stub.title
+	case scrMenu:
+		return u.menu.title
+	case scrPrompt:
+		return u.prompt.title
+	case scrSetup:
+		if u.setup.uninstall {
+			return "Uninstall ytBATCH"
+		}
+		return "Install ytBATCH"
 	}
 	return u.cur.title()
 }
@@ -78,6 +73,7 @@ func (u *UI) screenTitle() string {
 func (u *UI) show(s screenID) {
 	prev := u.cur
 	u.cur = s
+	u.shown++
 	u.kb.reset()
 	switch s {
 	case scrHome:
@@ -92,6 +88,11 @@ func (u *UI) show(s screenID) {
 		u.listAll.enter = true
 	case scrDownloadAudio, scrDownloadVideo:
 		u.download.enter = true
+	case scrMenu:
+		u.menu.enter = true
+	case scrPrompt:
+		u.prompt.enter = true
+	case scrSetup:
 	default:
 		u.stub.enter = true
 		u.stub.from = prev
@@ -103,7 +104,7 @@ func (u *UI) show(s screenID) {
 func (u *UI) update(gtx layout.Context) {
 	u.tickBanner(gtx.Now)
 	for range 3 {
-		s := u.cur
+		s, n := u.cur, u.shown
 		switch s {
 		case scrHome:
 			u.updateHome(gtx)
@@ -117,10 +118,19 @@ func (u *UI) update(gtx layout.Context) {
 			u.updateListAll(gtx)
 		case scrDownloadAudio, scrDownloadVideo:
 			u.updateDownload(gtx)
+		case scrMenu:
+			u.updateMenu(gtx)
+		case scrPrompt:
+			u.updatePrompt(gtx)
+		case scrSetup:
+			u.updateSetup(gtx)
 		default:
 			u.updateStub(gtx)
 		}
-		if u.cur == s {
+		// A new screen, or the same kind with new content (one menu
+		// screen opening the next), reads its keys in this frame too, so
+		// they are routed from the next event on.
+		if u.cur == s && u.shown == n {
 			break
 		}
 	}
@@ -151,6 +161,12 @@ func (u *UI) backPress() *press {
 			return nil // the cancel button takes the clicks
 		}
 		return &u.download.back
+	case scrMenu:
+		return u.menu.backPress()
+	case scrPrompt:
+		return &u.prompt.goBack
+	case scrSetup:
+		return nil
 	}
 	return &u.stub.back
 }
@@ -169,8 +185,12 @@ func (u *UI) focusGrid() (navGrid, event.Tag) {
 		return u.remember.grid(), nil
 	case scrListAll:
 		return nil, &u.listAll.field
-	case scrDownloadAudio, scrDownloadVideo:
+	case scrDownloadAudio, scrDownloadVideo, scrSetup:
 		return nil, nil
+	case scrMenu:
+		return u.menu.grid(), nil
+	case scrPrompt:
+		return u.prompt.grid(), &u.prompt.field
 	}
 	return u.stub.grid(), nil
 }
@@ -189,6 +209,12 @@ func (u *UI) layoutScreen(gtx layout.Context) layout.Dimensions {
 		return u.layoutListAll(gtx)
 	case scrDownloadAudio, scrDownloadVideo:
 		return u.layoutDownload(gtx)
+	case scrMenu:
+		return u.layoutMenu(gtx)
+	case scrPrompt:
+		return u.layoutPrompt(gtx)
+	case scrSetup:
+		return u.layoutSetup(gtx)
 	default:
 		return u.layoutStub(gtx)
 	}
@@ -236,7 +262,7 @@ func (u *UI) layoutStub(gtx layout.Context) layout.Dimensions {
 	var last event.Tag
 	return u.screenFrame(gtx, &s.scroll, &last, 4, 12, u.screenHeading(u.screenTitle()), []section{
 		{w: func(gtx layout.Context) layout.Dimensions {
-			return paragraph(gtx, u.shaper, textStyle{Size: 13, Color: colMuted}, s.noteFor(u.cur))
+			return paragraph(gtx, u.shaper, textStyle{Size: 13, Color: colMuted}, s.note)
 		}},
 	}, nil, &s.back)
 }
@@ -246,12 +272,4 @@ func (u *UI) screenHeading(name string) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		return label(gtx, u.shaper, textStyle{Size: 18, Weight: font.SemiBold, Color: colHeading}, name)
 	}
-}
-
-// noteFor says what the stub stands in for.
-func (s *stub) noteFor(id screenID) string {
-	if id == scrPlaceholder {
-		return s.note
-	}
-	return id.stubNote()
 }

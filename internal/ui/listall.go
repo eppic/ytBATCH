@@ -104,8 +104,9 @@ var fetchFormats = func(ctx context.Context, link string, cookies bool) (ytdlp.I
 	return ytdlp.Formats(ctx, exe, o, link)
 }
 
-// cookiesPath is the cookies.txt the Cookies option uses.
-func cookiesPath() string { return filepath.Join(config.Dir(), "cookies.txt") }
+// cookiesPath is the cookies.txt the Cookies option uses. A variable, so
+// tests can replace it.
+var cookiesPath = func() string { return filepath.Join(config.Dir(), "cookies.txt") }
 
 func fileExists(p string) bool {
 	fi, err := os.Stat(p)
@@ -421,13 +422,16 @@ func (u *UI) listLoading(gtx layout.Context) layout.Dimensions {
 func (u *UI) listFailed(gtx layout.Context) layout.Dimensions {
 	l := &u.listAll
 	head, body := "Could not list the formats.", l.err
+	if why := ytdlp.Explain(l.err); why != "" {
+		head = why
+	}
 	if l.missing {
 		head = "yt-dlp was not found."
 		body = `ytBATCH looks for it in the "tools" folder next to ytBATCH.exe, then on the PATH. Setting up the tools is built in a later step.`
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return label(gtx, u.shaper, textStyle{Size: 14, Color: colError}, head)
+			return paragraph(gtx, u.shaper, textStyle{Size: 14, Color: colError}, head)
 		}),
 		layout.Rigid(layout.Spacer{Height: 8}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
