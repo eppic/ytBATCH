@@ -642,15 +642,16 @@ func (u *UI) outputBox(gtx layout.Context, width, h int) layout.Dimensions {
 	sm := op.Record(gtx.Ops)
 	paint.ColorOp{Color: u.accentSelection()}.Add(gtx.Ops)
 	selMat := sm.Stop()
-	d.log.LineHeight = 19
+	d.log.LineHeight, d.log.LineHeightScale = 23, 1
 	td := d.log.Layout(tgtx, u.shaper, font.Font{Typeface: typeface}, 12, textMat, selMat)
 	textCall := m.Stop()
 
 	// Scrolled to the end, whole lines show: the first one at the top.
-	lineH := max(gtx.Sp(d.log.LineHeight), 1)
-	view := (inner.Dy() - 2*pad.Y) / lineH * lineH
-	textH := (td.Size.Y + lineH/2) / lineH * lineH // whole lines
-	maxOff := max(textH-view, 0)
+	// Lines are lineH apart, not rounded to pixels.
+	lineH := max(float32(d.log.LineHeight)*gtx.Metric.PxPerSp, 1)
+	lines := int(float32(td.Size.Y)/lineH + 0.5)
+	fit := max(int(float32(inner.Dy()-2*pad.Y)/lineH), 1)
+	maxOff := int(float32(max(lines-fit, 0))*lineH + 0.5)
 	// Scrolled text stays clear of the head line and the bottom edge.
 	vis := body
 	vis.Min.Y += pad.Y
@@ -760,6 +761,10 @@ func (u *UI) DemoDownload() {
 		"[download] Downloading item 3 of 12",
 		"[youtube] dQw4w9WgXcQ: Downloading webpage",
 		"[info] dQw4w9WgXcQ: Downloading 1 format(s): 251",
+		"[info] Downloading video thumbnail 41 ...",
+		"[info] Video Thumbnail 41 does not exist",
+		"[info] Writing video thumbnail 40 to: C:\\Users\\asdf\\Downloads\\ytBATCH\\Best of 80s\\03 - Rick Astley - Never Gonna Give You Up.webp",
+		"[download] Destination: C:\\Users\\asdf\\Downloads\\ytBATCH\\Best of 80s\\03 - Rick Astley - Never Gonna Give You Up.webm",
 	} {
 		sh.add(ytdlp.Event{Line: l})
 	}
