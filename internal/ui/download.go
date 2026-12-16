@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -74,6 +75,7 @@ type dlShared struct {
 	phase    string
 	index    int
 	count    int
+	already  bool // the current file was there from before
 	ended    bool
 	err      error
 	done     chan struct{} // closed when yt-dlp has ended
@@ -83,7 +85,13 @@ func (sh *dlShared) add(e ytdlp.Event) {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
 	if e.Title != "" {
-		sh.title, sh.hasProg = e.Title, false
+		sh.title, sh.hasProg, sh.already = e.Title, false, false
+	}
+	if e.Items > 0 {
+		sh.index, sh.count, sh.hasProg, sh.already = e.Item, e.Items, false, false
+	}
+	if e.Already {
+		sh.already = true
 	}
 	if e.File != "" {
 		sh.file = e.File
@@ -142,6 +150,7 @@ type download struct {
 	phase   string
 	index   int
 	count   int
+	already bool
 
 	cancelKey press // hold Esc (or B)
 	cancelBtn press // the mouse clicks it twice
@@ -270,7 +279,7 @@ func (u *UI) pollDownload() {
 	d.lines = append(d.lines[:0], sh.lines...)
 	d.prog, d.hasProg = sh.prog, sh.hasProg
 	d.title, d.file, d.phase = sh.title, sh.file, sh.phase
-	d.index, d.count = sh.index, sh.count
+	d.index, d.count, d.already = sh.index, sh.count, sh.already
 	ended, err := sh.ended, sh.err
 	sh.mu.Unlock()
 	if !ended {
@@ -311,6 +320,10 @@ func (u *UI) updateDownload(gtx layout.Context) {
 	}
 	u.pollDownload()
 
+	// The arrows move between Hide Output, Cancel Download and Open
+	// Download Directory; they do not count as "any key".
+	navigate(gtx, &u.kb, d.grid(), true, nil)
+
 	if d.state == dlRunning {
 		// Holding Esc (or B) cancels. Esc is read here, before hotkeys
 		// would take it as Go Back.
@@ -350,15 +363,17 @@ func (u *UI) updateDownload(gtx layout.Context) {
 	} else {
 		back := u.kb.hotkeys(gtx, []binding{{key: "D", p: &d.openDir}, {key: "O", p: &d.output}})
 		// Any other key continues, on its release, as "Press any key" in
-		// 2.9.3. Ctrl+C copies from the output instead.
+		// 2.9.3. Ctrl+C copies from the output instead. While the arrows
+		// have put the focus on a button, Enter and Space are that
+		// button's (and Esc still continues).
 		cont := false
-		for {
+		for focusedIn(gtx, d.grid()) == nil {
 			e, ok := gtx.Event(key.Filter{Name: "", Optional: key.ModShift})
 			if !ok {
 				break
 			}
 			ke, ok := e.(key.Event)
-			if !ok || ke.Name == key.NameShift || ke.Name == key.NameCtrl || ke.Name == key.NameAlt || ke.Name == key.NameSuper {
+			if !ok || ke.Name == key.NameShift || ke.Name == key.NameCtrl || ke.Name == key.NameAlt || ke.Name == key.NameSuper || isArrow(ke.Name) {
 				continue
 			}
 			if ke.State == key.Press {
@@ -381,6 +396,26 @@ func (u *UI) updateDownload(gtx layout.Context) {
 	d.log.Update(gtx)
 }
 
+// grid is the arrow-key order of the download screen.
+func (d *download) grid() navGrid {
+	if d.state == dlRunning {
+		return navGrid{{&d.output}, {&d.cancelBtn, &d.openDir}}
+	}
+	return navGrid{{&d.output}, {&d.openDir}}
+}
+
+func isArrow(n key.Name) bool {
+	switch n {
+	case key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow:
+		return true
+	}
+	return false
+}
+
+// playlist reports whether this is a playlist download: asked for, or a
+// playlist link, which yt-dlp downloads whole even with --no-playlist.
+func (d *download) playlist() bool { return d.req.Playlist || d.count > 1 }
+
 // downloadKind is the gray line above the title, e.g. "AUDIO · MP3 · PLAYLIST".
 func (d *download) kind() string {
 	parts := []string{"VIDEO"}
@@ -388,12 +423,15 @@ func (d *download) kind() string {
 		parts[0] = "AUDIO"
 	}
 	switch {
+	case d.req.Spec != "" && d.req.SpecTyped:
+		// Typed into List All: audio or video is not known.
+		parts = []string{"FORMAT " + d.req.SpecName}
 	case d.req.Spec != "":
-		parts = append(parts, "FORMAT "+d.req.Spec)
+		parts = append(parts, "FORMAT "+cmp.Or(d.req.SpecName, d.req.Spec))
 	case d.req.Format != "":
 		parts = append(parts, strings.ToUpper(d.req.Format))
 	}
-	if d.req.Playlist {
+	if d.playlist() {
 		parts = append(parts, "PLAYLIST")
 	}
 	return strings.Join(parts, " · ")
@@ -420,7 +458,7 @@ func (u *UI) downloadHeader(gtx layout.Context) layout.Dimensions {
 	// A single video shows its file once it is there, a playlist its
 	// folder (the file would be the one before).
 	target := d.folder()
-	if d.file != "" && d.count <= 1 && !d.req.Playlist {
+	if d.file != "" && !d.playlist() {
 		target = d.file
 	}
 	gtx.Constraints.Min = image.Point{}
@@ -520,7 +558,16 @@ func (u *UI) downloadProgress(gtx layout.Context) layout.Dimensions {
 			return label(gtx, u.shaper, textStyle{Size: 12, Color: colSecondary}, "The download was cancelled.")
 		}
 		if !d.hasProg {
-			return label(gtx, u.shaper, textStyle{Size: 12, Color: colMuted}, "Starting yt-dlp...")
+			s := " " // keeps the line's height
+			switch {
+			case d.state == dlRunning && d.phase == "Starting":
+				s = "Starting yt-dlp..."
+			case d.already:
+				s = "The file was there already."
+			case d.state == dlRunning:
+				s = "Preparing the download..."
+			}
+			return label(gtx, u.shaper, textStyle{Size: 12, Color: colMuted}, s)
 		}
 		return flow(gtx, 22, 4, u.statText(d.sizeText()), u.statText(speedText(d.prog.Speed)), u.statText(etaText(d.prog, d.state)))
 	})
@@ -593,7 +640,10 @@ func (u *UI) downloadPlaylist(gtx layout.Context) layout.Dimensions {
 		return layout.Dimensions{Size: image.Pt(width, l.Size.Y)}
 	})
 	vs.y += gtx.Dp(8)
-	done := float32(d.index-1) + d.prog.Fraction()
+	done := float32(max(d.index-1, 0))
+	if d.hasProg {
+		done += d.prog.Fraction()
+	}
 	if d.state == dlDone {
 		done = float32(d.count)
 	}
@@ -742,6 +792,8 @@ func (u *UI) cancelBox(gtx layout.Context) layout.Dimensions {
 		text, col, border = "Close again to cancel and quit", colError, colError
 	case confirm:
 		text, col, border = "Click again to cancel", colError, colError
+	case d.cancelBtn.hot(gtx, &u.kb):
+		border = u.accent
 	}
 	held := u.kb.holding(&d.cancelKey) != nil
 	hold := u.holdTime()

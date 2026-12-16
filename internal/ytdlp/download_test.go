@@ -113,3 +113,17 @@ func TestScanLines(t *testing.T) {
 		t.Errorf("lines %q", got)
 	}
 }
+
+func TestParseLineItemsAndAlready(t *testing.T) {
+	e := ParseLine("[download] Downloading item 4 of 1604")
+	if e.Item != 4 || e.Items != 1604 || e.Line == "" {
+		t.Errorf("item line: %+v", e)
+	}
+	e = ParseLine(`[download] C:\x\Me at the zoo.mp3 has already been downloaded`)
+	if !e.Already {
+		t.Errorf("already: %+v", e)
+	}
+	if e := ParseLine("[download] Destination: x.mp3"); e.Already || e.Items != 0 {
+		t.Errorf("destination: %+v", e)
+	}
+}

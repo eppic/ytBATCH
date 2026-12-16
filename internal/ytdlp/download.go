@@ -19,6 +19,9 @@ type Request struct {
 	Format string // audio: source, wav, mp3, m4a, flac; video: source, mp4, mkv
 	Spec   string // a -f selection from List All; Format is not used then
 
+	SpecName  string // the picked ID or the typed text, for the screen
+	SpecTyped bool   // typed, not picked from the list
+
 	Playlist bool
 	Subs     bool
 	Custom   string // the user's extra options, as typed
@@ -186,6 +189,9 @@ type Event struct {
 	Title    string    // the title of the video that starts now
 	File     string    // a file that is finished and in place
 	Phase    string    // "Downloading", "Converting", "Merging", "Finishing" or ""
+	Item     int       // a playlist's next video starts: its number…
+	Items    int       // …of this many; 0 if none
+	Already  bool      // the file was there from before
 }
 
 // ParseLine reads one line of yt-dlp's output.
@@ -224,6 +230,15 @@ func ParseLine(line string) Event {
 		return Event{File: strings.TrimPrefix(line, markFile)}
 	}
 	e := Event{Line: line}
+	if rest, ok := strings.CutPrefix(line, "[download] Downloading item "); ok {
+		// "[download] Downloading item 4 of 1604": the counter moves on
+		// before the video's first progress line.
+		if n, m, ok := strings.Cut(rest, " of "); ok {
+			e.Item, _ = strconv.Atoi(strings.TrimSpace(n))
+			e.Items, _ = strconv.Atoi(strings.TrimSpace(m))
+		}
+	}
+	e.Already = strings.HasPrefix(line, "[download] ") && strings.HasSuffix(line, " has already been downloaded")
 	switch {
 	case strings.HasPrefix(line, "[ExtractAudio]"), strings.HasPrefix(line, "[VideoConvertor]"), strings.HasPrefix(line, "[VideoRemuxer]"):
 		e.Phase = "Converting"

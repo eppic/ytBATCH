@@ -359,15 +359,16 @@ func (u *UI) listDownload() {
 		l.notice = "Pick a row or type an ID."
 		return
 	}
-	audio := false
+	r := ytdlp.Request{Link: l.link, SpecName: typed, SpecTyped: true}
 	if f, ok := l.picked(); ok {
-		l.chosen, audio = f.Spec(), f.Audio
+		l.chosen, r.Audio, r.SpecName, r.SpecTyped = f.Spec(), f.Audio, f.ID, false
 	} else {
 		l.chosen = ytdlp.Spec(typed)
 	}
 	l.stop()
 	o := l.opts
-	u.startDownload(ytdlp.Request{Link: l.link, Audio: audio, Spec: l.chosen, Playlist: o.playlist, Subs: o.subs, Custom: o.custom}, o.cookies)
+	r.Spec, r.Playlist, r.Subs, r.Custom = l.chosen, o.playlist, o.subs, o.custom
+	u.startDownload(r, o.cookies)
 }
 
 // Layout: "Formats" with the video's title at the top, the tables in the

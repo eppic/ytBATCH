@@ -122,3 +122,54 @@ func TestDownloadCloseAsksFirst(t *testing.T) {
 		t.Fatal("closing after the download was asked")
 	}
 }
+
+func TestDownloadArrowsMove(t *testing.T) {
+	h := newUIHarness(t)
+	h.toAction()
+	h.tap("A", 0)
+	d := &h.u.download
+	h.tap(key.NameDownArrow, 0)
+	if !h.focused(&d.output) {
+		t.Fatal("↓ did not reach Hide Output")
+	}
+	h.tap(key.NameDownArrow, 0)
+	h.tap(key.NameRightArrow, 0)
+	if !h.focused(&d.openDir) {
+		t.Fatal("↓ → did not reach Open Download Directory")
+	}
+	h.endDownload()
+	// After the end the arrows still move and do not continue.
+	h.tap(key.NameUpArrow, 0)
+	h.tap(key.NameDownArrow, 0)
+	if h.u.cur != scrDownloadAudio {
+		t.Fatalf("an arrow key went to %q", h.u.screenTitle())
+	}
+	if !h.focused(&d.openDir) {
+		t.Fatal("the arrows lost Open Download Directory")
+	}
+	h.tap(key.NameReturn, 0)
+	if h.u.cur != scrDownloadAudio || len(h.opened) != 1 {
+		t.Fatalf("Enter on Open Download Directory: %q, opened %q", h.u.screenTitle(), h.opened)
+	}
+	// With a button focused, Esc continues.
+	h.tap(key.NameEscape, 0)
+	if h.u.cur != scrHome {
+		t.Fatalf("Esc went to %q", h.u.screenTitle())
+	}
+}
+
+func TestDownloadKind(t *testing.T) {
+	for _, c := range []struct {
+		d    download
+		want string
+	}{
+		{download{req: ytdlp.Request{Audio: true, Format: "mp3"}}, "AUDIO · MP3"},
+		{download{req: ytdlp.Request{Audio: true, Format: "mp3"}, count: 12}, "AUDIO · MP3 · PLAYLIST"},
+		{download{req: ytdlp.Request{Spec: "137+bestaudio/137", SpecName: "137"}}, "VIDEO · FORMAT 137"},
+		{download{req: ytdlp.Request{Spec: "bestaudio+bestaudio/bestaudio", SpecName: "bestaudio", SpecTyped: true}}, "FORMAT bestaudio"},
+	} {
+		if got := c.d.kind(); got != c.want {
+			t.Errorf("kind = %q, want %q", got, c.want)
+		}
+	}
+}
