@@ -646,9 +646,16 @@ func (u *UI) outputBox(gtx layout.Context, width, h int) layout.Dimensions {
 	td := d.log.Layout(tgtx, u.shaper, font.Font{Typeface: typeface}, 12, textMat, selMat)
 	textCall := m.Stop()
 
-	view := inner.Dy() - 2*pad.Y
-	maxOff := max(td.Size.Y-view, 0)
-	area := clip.Rect(body).Push(gtx.Ops)
+	// Scrolled to the end, whole lines show: the first one at the top.
+	lineH := max(gtx.Sp(d.log.LineHeight), 1)
+	view := (inner.Dy() - 2*pad.Y) / lineH * lineH
+	textH := (td.Size.Y + lineH/2) / lineH * lineH // whole lines
+	maxOff := max(textH-view, 0)
+	// Scrolled text stays clear of the head line and the bottom edge.
+	vis := body
+	vis.Min.Y += pad.Y
+	vis.Max.Y -= pad.Y
+	area := clip.Rect(vis).Push(gtx.Ops)
 	delta := d.logScroll.Update(gtx.Metric, gtx.Source, gtx.Now, gesture.Vertical,
 		pointer.ScrollRange{}, pointer.ScrollRange{Min: -d.logOff, Max: maxOff - d.logOff})
 	if delta != 0 {
