@@ -246,8 +246,8 @@ func (d *download) folder() string {
 func (u *UI) pollDownload() {
 	d := &u.download
 	sh := d.shared
-	if sh == nil {
-		return
+	if sh == nil || d.state != dlRunning {
+		return // after the end nothing changes; the end's phase stays
 	}
 	sh.mu.Lock()
 	d.lines = append(d.lines[:0], sh.lines...)
@@ -256,7 +256,7 @@ func (u *UI) pollDownload() {
 	d.index, d.count = sh.index, sh.count
 	ended, err := sh.ended, sh.err
 	sh.mu.Unlock()
-	if !ended || d.state != dlRunning {
+	if !ended {
 		return
 	}
 	d.cancel = nil
@@ -398,8 +398,10 @@ func (u *UI) downloadHeader(gtx layout.Context) layout.Dimensions {
 	if title == "" {
 		title = d.req.Link
 	}
-	target := d.req.Dir
-	if d.file != "" {
+	// A single video shows its file once it is there, a playlist its
+	// folder (the file would be the one before).
+	target := d.folder()
+	if d.file != "" && d.count <= 1 && !d.req.Playlist {
 		target = d.file
 	}
 	gtx.Constraints.Min = image.Point{}

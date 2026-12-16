@@ -60,7 +60,7 @@ func TestDownloadCancelNeedsHold(t *testing.T) {
 	h.now = h.now.Add(2100 * time.Millisecond)
 	h.frame()
 	h.waitDownload()
-	if h.u.download.state != dlCancelled || h.u.cur != scrDownloadAudio {
+	if h.u.download.state != dlCancelled || h.u.download.phase != "Cancelled" || h.u.cur != scrDownloadAudio {
 		t.Fatalf("held Esc: state %v on %q", h.u.download.state, h.u.screenTitle())
 	}
 	// The held key's release does not continue; the next key does.
@@ -86,7 +86,8 @@ func TestDownloadFailsAndOpensFolder(t *testing.T) {
 	h.dlEnd <- errors.New("[youtube] x: Video unavailable")
 	h.waitDownload()
 	d := &h.u.download
-	if d.state != dlFailed || d.err != "[youtube] x: Video unavailable" || len(h.opened) != 1 {
+	h.frame()
+	if d.state != dlFailed || d.phase != "Failed" || d.err != "[youtube] x: Video unavailable" || len(h.opened) != 1 {
 		t.Fatalf("state %v, err %q, opened %v", d.state, d.err, h.opened)
 	}
 	h2 := newUIHarness(t)

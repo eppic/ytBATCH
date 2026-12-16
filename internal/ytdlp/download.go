@@ -31,10 +31,12 @@ type Request struct {
 // Template is the output template below Dir. With subfolders a playlist's
 // files go into a folder named after it, numbered in playlist order; a
 // single video has no playlist title, so its folder is "." (yt-dlp would
-// turn a separator inside a field into a lookalike character).
+// turn a separator inside a field into a lookalike character). The number
+// is a field of its own: yt-dlp pads it with zeros to the length of the
+// last index only there, not inside a "&{}" replacement.
 func Template(subfolders bool) string {
 	if subfolders {
-		return "%(playlist_title|.)s/%(playlist_index&{} - |)s%(title)s.%(ext)s"
+		return "%(playlist_title|.)s/%(playlist_index|)s%(playlist_index& - |)s%(title)s.%(ext)s"
 	}
 	return "%(title)s.%(ext)s"
 }
