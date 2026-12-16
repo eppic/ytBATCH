@@ -146,8 +146,9 @@ type download struct {
 	cancelKey press // hold Esc (or B)
 	cancelBtn press // the mouse clicks it twice
 	confirmAt time.Time
-	openDir   press // D
-	output    press // O: hide or show the output
+	closeAt   time.Time // the window was asked to close: a second time closes
+	openDir   press     // D
+	output    press     // O: hide or show the output
 	hideOut   bool
 	back      press // the Esc hint once yt-dlp has ended: continue
 	keysDown  map[key.Name]bool
@@ -217,6 +218,22 @@ func (d *download) stop() {
 	if d.cancel != nil {
 		d.cancel()
 	}
+}
+
+// AllowClose reports whether the window may close now. While a download
+// runs, the first request (×, Alt+F4, the taskbar) only asks; a second one
+// within a few seconds cancels the download and closes, as a click on
+// Cancel Download does.
+func (u *UI) AllowClose(now time.Time) bool {
+	d := &u.download
+	if d.shared == nil || d.state != dlRunning {
+		return true
+	}
+	if !d.closeAt.IsZero() && now.Sub(d.closeAt) < confirmFor {
+		return true
+	}
+	d.closeAt = now
+	return false
 }
 
 // Shutdown ends a running download when the window closes, and waits a
@@ -325,8 +342,10 @@ func (u *UI) updateDownload(gtx layout.Context) {
 				d.confirmAt = gtx.Now
 			}
 		}
-		if !d.confirmAt.IsZero() && gtx.Now.Sub(d.confirmAt) < confirmFor {
-			gtx.Execute(op.InvalidateCmd{At: d.confirmAt.Add(confirmFor)})
+		for _, at := range []time.Time{d.confirmAt, d.closeAt} {
+			if !at.IsZero() && gtx.Now.Sub(at) < confirmFor {
+				gtx.Execute(op.InvalidateCmd{At: at.Add(confirmFor)})
+			}
 		}
 	} else {
 		back := u.kb.hotkeys(gtx, []binding{{key: "D", p: &d.openDir}, {key: "O", p: &d.output}})
@@ -718,7 +737,10 @@ func (u *UI) cancelBox(gtx layout.Context) layout.Dimensions {
 	d := &u.download
 	confirm := !d.confirmAt.IsZero() && gtx.Now.Sub(d.confirmAt) < confirmFor
 	text, col, border := "Cancel Download", colText, colCancelLine
-	if confirm {
+	switch {
+	case !d.closeAt.IsZero() && gtx.Now.Sub(d.closeAt) < confirmFor:
+		text, col, border = "Close again to cancel and quit", colError, colError
+	case confirm:
 		text, col, border = "Click again to cancel", colError, colError
 	}
 	held := u.kb.holding(&d.cancelKey) != nil

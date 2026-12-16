@@ -99,3 +99,26 @@ func TestDownloadFailsAndOpensFolder(t *testing.T) {
 		t.Fatalf("done: state %v, opened %v", h2.u.download.state, h2.opened)
 	}
 }
+
+func TestDownloadCloseAsksFirst(t *testing.T) {
+	h := newUIHarness(t)
+	if !h.u.AllowClose(h.now) {
+		t.Fatal("Home did not allow closing")
+	}
+	h.toAction()
+	h.tap("A", 0)
+	if h.u.AllowClose(h.now) {
+		t.Fatal("the first close request during a download closed")
+	}
+	if !h.u.AllowClose(h.now.Add(time.Second)) {
+		t.Fatal("the second close request did not close")
+	}
+	// After a while the first request is forgotten.
+	if h.u.AllowClose(h.now.Add(10 * time.Second)) {
+		t.Fatal("a late second request closed")
+	}
+	h.endDownload()
+	if !h.u.AllowClose(h.now.Add(11 * time.Second)) {
+		t.Fatal("closing after the download was asked")
+	}
+}

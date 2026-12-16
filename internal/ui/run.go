@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"time"
+
 	"gioui.org/app"
 	"gioui.org/op"
 	"gioui.org/text"
@@ -43,6 +45,12 @@ func Run(w *app.Window, mode SetupMode) error {
 	title := u.Title()
 	for {
 		switch e := w.Event().(type) {
+		case *app.ClosingEvent:
+			// A running download is not ended by one click on ×.
+			if !u.AllowClose(time.Now()) {
+				e.Abort()
+				w.Invalidate()
+			}
 		case app.DestroyEvent:
 			u.Shutdown() // ends a running yt-dlp
 			if win, ok := closedWindow(); ok {
