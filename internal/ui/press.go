@@ -23,7 +23,8 @@ import (
 //     is down cancels.
 type press struct {
 	click gesture.Click
-	fire  bool // set by the keyboard, reported by the next update
+	fire  bool          // set by the keyboard, reported by the next update
+	hold  time.Duration // > 0: Enter and Space must be held this long (Update)
 }
 
 // update reports whether the element was activated since the last frame.
@@ -53,7 +54,7 @@ func (p *press) update(gtx layout.Context, kb *keyboard) bool {
 		case key.Event:
 			switch e.State {
 			case key.Press:
-				kb.press(p, e.Name, 0, gtx.Now)
+				kb.press(p, e.Name, p.hold, gtx.Now)
 			case key.Release:
 				kb.release(e.Name)
 			}

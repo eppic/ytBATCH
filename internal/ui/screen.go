@@ -101,6 +101,7 @@ func (u *UI) show(s screenID) {
 // update handles the current screen's input. A screen can switch to
 // another one; that one then handles its input in the same frame.
 func (u *UI) update(gtx layout.Context) {
+	u.tickBanner(gtx.Now)
 	for range 3 {
 		s := u.cur
 		switch s {
@@ -159,7 +160,7 @@ func (u *UI) backPress() *press {
 func (u *UI) focusGrid() (navGrid, event.Tag) {
 	switch u.cur {
 	case scrHome:
-		return u.home.grid(u.home.field.hasText()), &u.home.field.editor
+		return u.homeGrid(), &u.home.field.editor
 	case scrAction:
 		return u.action.grid(), nil
 	case scrPreferences:

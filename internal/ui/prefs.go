@@ -101,7 +101,7 @@ func (u *UI) updatePrefs(gtx layout.Context) {
 		do  func()
 	}{
 		{"A", &p.checkStart, toggle(&s.CheckUpdatesOnStartup)},
-		{"U", &p.checkNow, later("Check for Updates", "The update check is built in a later step.")},
+		{"U", &p.checkNow, func() { u.checkForUpdates(true) }},
 		{"E", &p.banner, toggle(&s.ShowUpdateBanner)},
 		{"H", &p.history, toggle(&s.KeepHistory)},
 		{"L", &p.language, later("Language", "The language picker is built in a later step.")},
@@ -199,7 +199,7 @@ func (u *UI) prefsLeft() []menuCol {
 		{heading: "YTBATCH", dense: true, items: []menuItem{
 			{p: &p.checkStart, st: toggleRow("A", "Check for Updates on Startup...", s.CheckUpdatesOnStartup)},
 			{p: &p.checkNow, st: rowStyle{keys: []string{"U"}, label: "Check for Updates now..."}},
-			{hint: "Last check: never"},
+			{hint: u.banner.lastCheckText()},
 			{p: &p.banner, st: toggleRow("E", "Show Update Banner...", s.ShowUpdateBanner)},
 			{p: &p.history, st: toggleRow("H", "Keep Download History...", s.KeepHistory)},
 			{p: &p.language, st: rowStyle{keys: []string{"L"}, label: "Language...", value: s.Language}},

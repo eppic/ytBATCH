@@ -296,3 +296,44 @@ func TestSnapshotListAll(t *testing.T) {
 		})
 	}
 }
+
+// TestBannerSheet draws Home with each state of the update banner, as in
+// the design's Banners artboard, and in small windows.
+func TestBannerSheet(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		w, h  int
+		scale float32
+		kind  bannerKind
+		held  bool
+	}{
+		{"banner-available", 880, 600, 1, bannerAvailable, false},
+		{"banner-held", 880, 600, 1, bannerAvailable, true},
+		{"banner-updating", 880, 600, 1, bannerUpdating, false},
+		{"banner-tools", 880, 600, 1, bannerTools, false},
+		{"banner-failed", 880, 600, 1, bannerFailed, false},
+		{"banner-checking", 880, 600, 1, bannerChecking, false},
+		{"banner-150", 880, 600, 1.5, bannerAvailable, false},
+		{"banner-small", 560, 520, 1, bannerAvailable, false},
+		{"banner-small-failed", 560, 520, 1, bannerFailed, false},
+		{"banner-narrow", 400, 320, 1, bannerAvailable, false},
+	} {
+		u := New(func(system.Action) {})
+		u.isoEnter = true
+		b := &u.banner
+		b.kind, b.version = tt.kind, "3.0.1"
+		b.tools, b.err = "yt-dlp 2026.12.10 · ffmpeg · deno", "no internet connection"
+		now := time.Now()
+		b.since = now.Add(-3100 * time.Millisecond) // updating: 62 %
+		if tt.held {
+			u.kb.press(&b.update, "U", 2*time.Second, now.Add(-1200*time.Millisecond))
+		}
+		snapshotFrames(t, tt.name, tt.w, tt.h, tt.scale, 2, func(gtx layout.Context, frame int) {
+			if frame == 0 {
+				u.home.field.editor.SetText(testLink)
+				u.home.field.editor.SetCaret(u.home.field.editor.Len(), 0)
+			}
+			u.Layout(gtx)
+		})
+	}
+}

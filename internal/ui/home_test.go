@@ -36,6 +36,8 @@ type uiHarness struct {
 
 	listFetch func(ctx context.Context, link string, cookies bool) (ytdlp.Info, error)
 	fetches   atomic.Int32 // runs of yt-dlp
+
+	answer atomic.Pointer[checkResult] // what the update check finds
 }
 
 func newUIHarness(t *testing.T) *uiHarness {
@@ -48,6 +50,7 @@ func newUIHarness(t *testing.T) *uiHarness {
 	t.Cleanup(func() { openFolder, openFile, openURL = oldFolder, oldFile, oldURL })
 	h.fakeFormats(t)
 	h.fakeDownload(t)
+	h.fakeCheck(t)
 	h.frame()
 	h.frame()
 	return h

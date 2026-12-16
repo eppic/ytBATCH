@@ -74,7 +74,7 @@ func (u *UI) updateHome(gtx layout.Context) {
 		}
 	}
 
-	navigate(gtx, &u.kb, h.grid(f.hasText()), !gtx.Focused(&f.editor), &f.editor)
+	navigate(gtx, &u.kb, u.homeGrid(), !gtx.Focused(&f.editor), &f.editor)
 	f.update(gtx, &u.kb)
 
 	// Alt+P and Alt+D are hidden extras. Plain letters go into the field.
@@ -88,6 +88,7 @@ func (u *UI) updateHome(gtx layout.Context) {
 			binding{key: "V", alt: true, p: &h.video},
 			binding{key: "L", alt: true, p: &h.list})
 	}
+	bindings = append(bindings, u.bannerBindings()...)
 	// Esc empties the field; on an empty field it exits.
 	if u.kb.hotkeys(gtx, bindings) {
 		if f.editor.Text() != "" {
@@ -148,6 +149,10 @@ func (u *UI) updateHome(gtx layout.Context) {
 			run, ran = a.do, a.p
 		}
 	}
+	// A banner button that had the focus may be gone now.
+	if u.updateBanner(gtx) && !gtx.Focused(&f.editor) {
+		f.focus(gtx)
+	}
 	// Text typed while a row has the focus goes into the field.
 	if t := u.kb.typed; t != "" {
 		u.kb.typed = ""
@@ -179,26 +184,41 @@ func (h *home) enterTarget() *press {
 	return &h.action
 }
 
-// grid is the arrow-key order: the field, the rows below it, then
-// Preferences and Open Download Directory side by side. Rows that are
-// dimmed are skipped.
-func (h *home) grid(has bool) navGrid {
+// homeGrid is the arrow-key order: the field, the rows below it,
+// Preferences and Open Download Directory side by side, then the update
+// banner's buttons. Rows that are dimmed are skipped.
+func (u *UI) homeGrid() navGrid {
+	h := &u.home
 	g := navGrid{{&h.field.editor}}
-	if has {
+	if h.field.hasText() {
 		g = append(g, []event.Tag{&h.action}, []event.Tag{&h.audio}, []event.Tag{&h.video}, []event.Tag{&h.list})
 	}
-	return append(g, []event.Tag{&h.prefs, &h.dir})
+	g = append(g, []event.Tag{&h.prefs, &h.dir})
+	if b := u.bannerGrid(); b != nil {
+		g = append(g, b)
+	}
+	return g
 }
 
 // Home layout, top to bottom: header, link block, DOWNLOAD NOW, Preferences
-// and Open Download Directory, and the key hints at the bottom.
+// and Open Download Directory, the key hints, and the update banner across
+// the bottom edge when there is news.
 func (u *UI) layoutHome(gtx layout.Context) layout.Dimensions {
 	h := &u.home
-	return u.screenFrame(gtx, &h.scroll, &h.lastFocus, 4, 20, u.layoutHeader, []section{
-		{w: u.homeLink, tags: []event.Tag{&h.field.editor, &h.field.clear, &h.field.paste, &h.action}},
-		{w: u.homeDownload, tags: []event.Tag{&h.audio, &h.video, &h.list}},
-		{w: u.homeMore, tags: []event.Tag{&h.prefs, &h.dir}},
-	}, nil, nil)
+	frame := func(gtx layout.Context) layout.Dimensions {
+		return u.screenFrame(gtx, &h.scroll, &h.lastFocus, 4, 20, u.layoutHeader, []section{
+			{w: u.homeLink, tags: []event.Tag{&h.field.editor, &h.field.clear, &h.field.paste, &h.action}},
+			{w: u.homeDownload, tags: []event.Tag{&h.audio, &h.video, &h.list}},
+			{w: u.homeMore, tags: []event.Tag{&h.prefs, &h.dir}},
+		}, nil, nil)
+	}
+	if !u.bannerShown() {
+		return frame(gtx)
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Flexed(1, frame),
+		layout.Rigid(u.layoutBanner),
+	)
 }
 
 // layoutHeader draws the logo with the name and the version next to it.

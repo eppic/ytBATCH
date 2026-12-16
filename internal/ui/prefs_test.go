@@ -91,7 +91,7 @@ func TestPrefsOpen(t *testing.T) {
 }
 
 func TestPrefsLaterSteps(t *testing.T) {
-	for _, k := range []key.Name{"U", "S", "L", "F", "P"} {
+	for _, k := range []key.Name{"S", "L", "F", "P"} {
 		h := newUIHarness(t)
 		h.toPrefs()
 		h.tap(k, 0)
@@ -272,12 +272,12 @@ func TestBackspaceGoesBack(t *testing.T) {
 	h := newUIHarness(t)
 	h.toPrefs()
 	h.tap("Z", 0) // Remember Window and Zoom
-	h.tap("U", 0) // nothing there; stays
+	h.tap("Q", 0) // nothing there; stays
 	h.tap(key.NameDeleteBackward, 0)
 	if h.u.cur != scrPreferences {
 		t.Fatalf("Backspace in Remember went to %q", h.u.screenTitle())
 	}
-	h.tap("U", 0) // a placeholder
+	h.tap("L", 0) // a placeholder
 	h.tap(key.NameDeleteBackward, 0)
 	if h.u.cur != scrPreferences {
 		t.Fatalf("Backspace on a placeholder went to %q", h.u.screenTitle())

@@ -48,6 +48,7 @@ type UI struct {
 	listAll  listAll
 	download download
 	stub     stub
+	banner   banner // the update banner on Home, and the update check
 }
 
 // New returns the UI. perform carries out window actions such as
