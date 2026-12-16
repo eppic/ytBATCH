@@ -45,7 +45,7 @@ type action struct {
 // openAction shows the action menu for a new link, with all options off,
 // except Cookies with "Use Cookies by default".
 func (u *UI) openAction(link string) {
-	u.action = action{link: link, cookiesOn: u.st.s.CookiesByDefault}
+	u.action = action{link: link, cookiesOn: u.defaultCookies()}
 	u.show(scrAction)
 }
 
@@ -103,7 +103,7 @@ func (u *UI) updateAction(gtx layout.Context) {
 		{&a.cookies, func() {
 			// Cookies need cfg\cookies.txt, as in 2.9.3.
 			if !a.cookiesOn && !fileExists(cookiesPath()) {
-				u.cookiesMissing()
+				u.cookiesMissing(scrAction)
 				return
 			}
 			a.cookiesOn = !a.cookiesOn
@@ -239,11 +239,17 @@ func (u *UI) request(link string, audio bool, o linkOptions) ytdlp.Request {
 	return ytdlp.Request{Link: link, Audio: audio, Format: f, Playlist: o.playlist, Subs: o.subs, Custom: o.custom}
 }
 
+// defaultCookies reports whether a new link starts with Cookies on: "Use
+// Cookies by default", if cfg\cookies.txt is there.
+func (u *UI) defaultCookies() bool {
+	return u.st.s.CookiesByDefault && fileExists(cookiesPath())
+}
+
 // cookiesMissing is the message of 2.9.3 when cfg\cookies.txt is not
-// there. Cookies stay FALSE.
-func (u *UI) cookiesMissing() {
+// there. Cookies stay FALSE; Go Back returns to back.
+func (u *UI) cookiesMissing(back screenID) {
 	u.openMenu(menuScreen{
-		title:   scrAction.title(),
+		title:   back.title(),
 		heading: "Cookies",
 		alert:   "cookies.txt not found.",
 		text: []string{
@@ -252,9 +258,9 @@ func (u *UI) cookiesMissing() {
 		},
 		items: []choice{{key: "O", label: "Open cfg Folder...", do: func() {
 			openFolder(config.Dir())
-			u.show(scrAction)
+			u.show(back)
 		}}},
-		back: func() { u.show(scrAction) },
+		back: func() { u.show(back) },
 	}, -1)
 }
 

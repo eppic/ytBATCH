@@ -117,7 +117,14 @@ func (u *UI) updatePrefs(gtx layout.Context) {
 		{"F", &p.formats, func() { u.openDefaultFormats(-1) }},
 		{"P", &p.outputPath, u.openOutputPath},
 		{"O", &p.openAfter, toggle(&s.OpenFolderAfterDownload)},
-		{"K", &p.cookies, toggle(&s.CookiesByDefault)},
+		{"K", &p.cookies, func() {
+			// Cookies need cfg\cookies.txt, as in the action menu.
+			if !s.CookiesByDefault && !fileExists(cookiesPath()) {
+				u.cookiesMissing(scrPreferences)
+				return
+			}
+			toggle(&s.CookiesByDefault)()
+		}},
 		{"T", &p.thumbnail, toggle(&s.EmbedThumbnail)},
 		{"D", &p.subfolders, toggle(&s.PlaylistSubfolders)},
 		{"S", &p.shortcuts, later("Generate ytBATCH shortcuts", "The shortcuts are built with the installer.")},
@@ -227,18 +234,24 @@ func (u *UI) prefsRight() []menuCol {
 	if s.PlaylistSubfolders {
 		example = `Playlist\001 - Title.` + ext
 	}
+	dl := append([]menuItem{}, []menuItem{
+		{p: &p.formats, st: rowStyle{keys: []string{"F"}, label: "Set Default Audio and Video Formats..."}},
+		{hint: "Audio " + s.DefaultAudio + " · Video " + s.DefaultVideo},
+		{p: &p.outputPath, st: rowStyle{keys: []string{"P"}, label: "Change Output Path..."}},
+		{hint: u.downloadDir()},
+		{p: &p.openAfter, st: toggleRow("O", "Open Containing Folder after Download...", s.OpenFolderAfterDownload)},
+		{p: &p.cookies, st: toggleRow("K", "Use Cookies by default...", s.CookiesByDefault)},
+	}...)
+	if s.CookiesByDefault && !fileExists(cookiesPath()) {
+		dl = append(dl, menuItem{hint: `cfg\cookies.txt not found: links start without Cookies`})
+	}
+	dl = append(dl, []menuItem{
+		{p: &p.thumbnail, st: toggleRow("T", "Download Video Thumbnail for Audio...", s.EmbedThumbnail)},
+		{p: &p.subfolders, st: toggleRow("D", "Playlists in Subfolders...", s.PlaylistSubfolders)},
+		{hint: example},
+	}...)
 	return []menuCol{
-		{heading: "DOWNLOAD", dense: true, items: []menuItem{
-			{p: &p.formats, st: rowStyle{keys: []string{"F"}, label: "Set Default Audio and Video Formats..."}},
-			{hint: "Audio " + s.DefaultAudio + " · Video " + s.DefaultVideo},
-			{p: &p.outputPath, st: rowStyle{keys: []string{"P"}, label: "Change Output Path..."}},
-			{hint: u.downloadDir()},
-			{p: &p.openAfter, st: toggleRow("O", "Open Containing Folder after Download...", s.OpenFolderAfterDownload)},
-			{p: &p.cookies, st: toggleRow("K", "Use Cookies by default...", s.CookiesByDefault)},
-			{p: &p.thumbnail, st: toggleRow("T", "Download Video Thumbnail for Audio...", s.EmbedThumbnail)},
-			{p: &p.subfolders, st: toggleRow("D", "Playlists in Subfolders...", s.PlaylistSubfolders)},
-			{hint: example},
-		}},
+		{heading: "DOWNLOAD", dense: true, items: dl},
 		{heading: "ADVANCED", dense: true, items: []menuItem{
 			{p: &p.shortcuts, st: rowStyle{keys: []string{"S"}, label: "Generate ytBATCH shortcuts..."}},
 			{p: &p.hold, st: rowStyle{keys: []string{"W"}, label: "Hold Key to Cancel / Update...",

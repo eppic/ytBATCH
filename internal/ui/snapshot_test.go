@@ -363,7 +363,7 @@ func TestA9Sheet(t *testing.T) {
 		{"a9-default-formats", 880, 600, func(u *UI) { u.openDefaultFormats(0) }},
 		{"a9-default-audio", 880, 600, func(u *UI) { u.openDefaultFormat(true) }},
 		{"a9-language", 880, 600, func(u *UI) { u.openLanguage() }},
-		{"a9-cookies", 880, 600, func(u *UI) { u.cookiesMissing() }},
+		{"a9-cookies", 880, 600, func(u *UI) { u.cookiesMissing(scrAction) }},
 		{"a9-custom-options", 880, 600, func(u *UI) {
 			u.action = action{link: testLink, customOpts: "--embed-chapters"}
 			u.openCustomOptions()

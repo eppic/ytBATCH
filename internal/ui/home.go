@@ -124,7 +124,7 @@ func (u *UI) updateHome(gtx layout.Context) {
 	// DOWNLOAD NOW: the default format, no options.
 	now := func(audio bool) func(string) {
 		return func(link string) {
-			u.downloadOrPick(pendingDownload{link: link, audio: audio, cookies: u.st.s.CookiesByDefault, from: scrHome}, false)
+			u.downloadOrPick(pendingDownload{link: link, audio: audio, cookies: u.defaultCookies(), from: scrHome}, false)
 		}
 	}
 	var run func()
@@ -137,7 +137,7 @@ func (u *UI) updateHome(gtx layout.Context) {
 		{&h.audio, withLink(now(true))},
 		{&h.video, withLink(now(false))},
 		{&h.list, withLink(func(link string) {
-			u.openListAll(link, linkOptions{cookies: u.st.s.CookiesByDefault})
+			u.openListAll(link, linkOptions{cookies: u.defaultCookies()})
 		})},
 		{&h.prefs, func() { u.show(scrPreferences) }},
 		{&h.dir, func() { openFolder(u.downloadDir()) }},

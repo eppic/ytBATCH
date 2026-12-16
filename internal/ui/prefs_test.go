@@ -308,3 +308,32 @@ func TestEscLabel(t *testing.T) {
 		t.Fatalf("Preferences: %q", got)
 	}
 }
+
+func TestPrefsCookiesNeedTheFile(t *testing.T) {
+	h := newUIHarness(t)
+	gone := cookiesPath()
+	if err := os.Remove(gone); err != nil {
+		t.Fatal(err)
+	}
+	h.toPrefs()
+	h.tap("K", 0)
+	if h.u.st.s.CookiesByDefault || h.u.cur == scrPreferences {
+		t.Fatalf("K without cookies.txt: on %v, screen %q", h.u.st.s.CookiesByDefault, h.u.screenTitle())
+	}
+	h.tap(key.NameEscape, 0)
+	if h.u.cur != scrPreferences {
+		t.Fatalf("Esc on the message went to %q", h.u.screenTitle())
+	}
+	// Switched on while the file was there, a new link still starts
+	// without Cookies once it is gone.
+	h.u.st.s.CookiesByDefault = true
+	if h.u.defaultCookies() {
+		t.Fatal("Cookies on without cookies.txt")
+	}
+	if err := os.WriteFile(gone, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !h.u.defaultCookies() {
+		t.Fatal("Cookies off with cookies.txt")
+	}
+}
