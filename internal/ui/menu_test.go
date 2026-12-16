@@ -186,6 +186,19 @@ func TestOutputPath(t *testing.T) {
 	if h.u.cur != scrPrompt || h.u.prompt.notice == "" {
 		t.Fatal("a relative path was taken")
 	}
+	if a, b := h.u.prompt.field.Selection(); min(a, b) != 0 || max(a, b) != h.u.prompt.field.Len() {
+		t.Fatalf("the refused path is not selected: %d-%d", a, b)
+	}
+	// A file in the way gives the reason without Go's "mkdir …".
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.u.prompt.field.SetText(filepath.Join(file, "sub"))
+	h.tap(key.NameReturn, 0)
+	if n := h.u.prompt.notice; !strings.HasPrefix(n, "Could not create the folder: ") || strings.Contains(n, "mkdir") {
+		t.Fatalf("notice %q", n)
+	}
 	dir := filepath.Join(t.TempDir(), "new", "folder")
 	h.u.prompt.field.SetText(`"` + dir + `"`)
 	h.tap(key.NameReturn, 0)
@@ -259,5 +272,32 @@ func TestUninstallPreview(t *testing.T) {
 	h.tap(key.NameSpace, 0)
 	if len(h.actions) != 1 || h.actions[0] != system.ActionClose {
 		t.Fatalf("any key after uninstalling: actions %v", h.actions)
+	}
+}
+
+func TestCheckCustomOptions(t *testing.T) {
+	for _, c := range []struct {
+		opts string
+		bad  string // the option named, "" if fine
+	}{
+		{"--embed-chapters", ""},
+		{"-f 22", "-f"},
+		{"-f22", "-f"},
+		{"-fbest", "-f"},
+		{"-xk", "-x"},
+		{"-kx", "-x"},
+		{"-ox", ""}, // x is the value of -o
+		{"--audio-form mp3", "--audio-format"},
+		{"--format=22", "--format"},
+		{"--cook", "--cookies"},
+		{`--exec "ffmpeg -f mp3"`, ""},
+		{"--cookies-from-browser firefox", ""},
+		{"--no-", ""}, // too short to name one
+		{"-i -w", ""},
+	} {
+		got := checkCustomOptions(c.opts)
+		if c.bad == "" && got != "" || c.bad != "" && !strings.Contains(got, `"`+c.bad+`"`) {
+			t.Errorf("%q: %q, want %q named", c.opts, got, c.bad)
+		}
 	}
 }

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"image"
 	"os"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"gioui.org/widget"
 
 	"github.com/eppic/ytBATCH/internal/config"
+	"github.com/eppic/ytBATCH/internal/ytdlp"
 )
 
 // A prompt screen asks for a line of text, as the 2.9.3 prompts did: the
@@ -134,7 +136,9 @@ func (u *UI) updatePrompt(gtx layout.Context) {
 	if p.submitP.update(gtx, &u.kb) && run == nil {
 		run = func() {
 			if msg := p.submit(strings.TrimSpace(p.field.Text())); msg != "" {
+				// Selected, so typing replaces what was refused.
 				p.notice = msg
+				p.field.SetCaret(p.field.Len(), 0)
 				gtx.Execute(key.FocusCmd{Tag: &p.field})
 			}
 		}
@@ -295,15 +299,38 @@ var managedOptions = []struct{ opts, menu string }{
 	{"--cookies --no-cookies", "Cookies"},
 }
 
+// shortWithValue are yt-dlp's short options that take a value: in a
+// cluster like -of, the rest is that value, not more options.
+const shortWithValue = "aoPrRNIup2tSf"
+
 // checkCustomOptions returns a message if opts holds an option the menu
-// sets, or "".
+// sets, or "". Options are split as for yt-dlp, so a quoted value (e.g.
+// --exec "ffmpeg -f mp3") is not read as options. It also finds a short
+// option in a cluster or with its value attached (-xk, -f22) and an
+// abbreviated long option (--audio-form), which yt-dlp accepts too.
 func checkCustomOptions(opts string) string {
-	for _, t := range strings.Fields(opts) {
+	msg := func(o, menu string) string {
+		return `"` + o + `" is set by the menu: use ` + menu + "."
+	}
+	for _, t := range ytdlp.SplitArgs(opts) {
 		name, _, _ := strings.Cut(t, "=")
 		for _, m := range managedOptions {
 			for _, o := range strings.Fields(m.opts) {
-				if name == o {
-					return `"` + o + `" is set by the menu: use ` + m.menu + "."
+				switch {
+				case name == o:
+					return msg(o, m.menu)
+				case strings.HasPrefix(o, "--") && len(name) > 5 && strings.HasPrefix(o, name):
+					return msg(o, m.menu)
+				case !strings.HasPrefix(o, "--") && len(t) > 2 && t[0] == '-' && t[1] != '-':
+					// A cluster of short options.
+					for _, c := range t[1:] {
+						if "-"+string(c) == o {
+							return msg(o, m.menu)
+						}
+						if strings.ContainsRune(shortWithValue, c) {
+							break
+						}
+					}
 				}
 			}
 		}
@@ -379,6 +406,11 @@ func (u *UI) openOutputPath() {
 				return `Type a full path, e.g. "C:\Your\Own\Path".`
 			}
 			if err := os.MkdirAll(t, 0o755); err != nil {
+				// Without Go's "mkdir C:\x: " in front.
+				var pe *os.PathError
+				if errors.As(err, &pe) {
+					err = pe.Err
+				}
 				return "Could not create the folder: " + err.Error()
 			}
 			set(filepath.Clean(t))
