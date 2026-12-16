@@ -246,7 +246,8 @@ func na(s string) string {
 
 // Download runs yt-dlp for r and reports each line to emit. It returns
 // when yt-dlp ends: nil if it succeeded, ctx.Err() if it was cancelled,
-// otherwise yt-dlp's last error.
+// otherwise yt-dlp's last error. A cancelled run removes the half done
+// files of the video it was working on.
 func Download(ctx context.Context, exe string, o Options, r Request, emit func(Event)) error {
 	if err := os.MkdirAll(r.Dir, 0o755); err != nil {
 		return err
@@ -258,6 +259,7 @@ func Download(ctx context.Context, exe string, o Options, r Request, emit func(E
 		return err
 	}
 	lastErr := ""
+	var left leftovers
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -269,6 +271,7 @@ func Download(ctx context.Context, exe string, o Options, r Request, emit func(E
 			if s, ok := strings.CutPrefix(line, "ERROR: "); ok {
 				lastErr = s
 			}
+			left.see(line)
 			emit(ParseLine(line))
 		}
 		io.Copy(io.Discard, pr)
@@ -278,6 +281,7 @@ func Download(ctx context.Context, exe string, o Options, r Request, emit func(E
 	<-done
 	switch {
 	case ctx.Err() != nil:
+		left.remove()
 		return ctx.Err()
 	case err == nil:
 		return nil
