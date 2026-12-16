@@ -185,9 +185,9 @@ func (u *UI) startDownload(r ytdlp.Request, cookies bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	sh := &dlShared{phase: "Starting", done: make(chan struct{})}
 	u.download = download{req: r, cancel: cancel, shared: sh, logFollow: true, phase: "Starting"}
-	wake := u.wake
+	wake, run := u.wake, runDownload
 	go func() {
-		err := runDownload(ctx, r, cookies, func(e ytdlp.Event) {
+		err := run(ctx, r, cookies, func(e ytdlp.Event) {
 			sh.add(e)
 			if wake != nil {
 				wake()

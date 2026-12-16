@@ -25,7 +25,13 @@ func (h *uiHarness) fakeDownload(t *testing.T) {
 		}
 	}
 	h.u.st.s.OutputPath = t.TempDir()
-	t.Cleanup(func() { runDownload = old })
+	t.Cleanup(func() {
+		runDownload = old
+		// A download still running ends with its test.
+		if c := h.u.download.cancel; c != nil {
+			c()
+		}
+	})
 }
 
 // endDownload lets the running download succeed and waits for its end.
