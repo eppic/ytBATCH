@@ -149,10 +149,7 @@ func (u *UI) updateHome(gtx layout.Context) {
 			run, ran = a.do, a.p
 		}
 	}
-	// A banner button that had the focus may be gone now.
-	if u.updateBanner(gtx) && !gtx.Focused(&f.editor) {
-		f.focus(gtx)
-	}
+	u.updateBanner(gtx)
 	// Text typed while a row has the focus goes into the field.
 	if t := u.kb.typed; t != "" {
 		u.kb.typed = ""

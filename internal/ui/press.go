@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"slices"
 	"time"
 
 	"gioui.org/gesture"
@@ -146,6 +147,12 @@ func (k *keyboard) cancel() bool {
 	}
 	k.held = nil
 	return true
+}
+
+// forget drops the held keys of p, e.g. a hold key whose action changed
+// the screen so much that its release no longer reaches us.
+func (k *keyboard) forget(p *press) {
+	k.held = slices.DeleteFunc(k.held, func(h heldKey) bool { return h.p == p })
 }
 
 // reset forgets all keys, e.g. when the window loses the focus: their

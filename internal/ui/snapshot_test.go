@@ -306,17 +306,22 @@ func TestBannerSheet(t *testing.T) {
 		scale float32
 		kind  bannerKind
 		held  bool
+		focus func(b *banner) *press
 	}{
-		{"banner-available", 880, 600, 1, bannerAvailable, false},
-		{"banner-held", 880, 600, 1, bannerAvailable, true},
-		{"banner-updating", 880, 600, 1, bannerUpdating, false},
-		{"banner-tools", 880, 600, 1, bannerTools, false},
-		{"banner-failed", 880, 600, 1, bannerFailed, false},
-		{"banner-checking", 880, 600, 1, bannerChecking, false},
-		{"banner-150", 880, 600, 1.5, bannerAvailable, false},
-		{"banner-small", 560, 520, 1, bannerAvailable, false},
-		{"banner-small-failed", 560, 520, 1, bannerFailed, false},
-		{"banner-narrow", 400, 320, 1, bannerAvailable, false},
+		{"banner-available", 880, 600, 1, bannerAvailable, false, nil},
+		{"banner-held", 880, 600, 1, bannerAvailable, true, nil},
+		{"banner-focus-update", 880, 600, 1, bannerAvailable, false, func(b *banner) *press { return &b.update }},
+		{"banner-focus-dismiss", 880, 600, 1, bannerAvailable, false, func(b *banner) *press { return &b.dismiss }},
+		{"banner-focus-stop", 880, 600, 1, bannerUpdating, false, func(b *banner) *press { return &b.stop }},
+		{"banner-focus-retry", 880, 600, 1, bannerFailed, false, func(b *banner) *press { return &b.retry }},
+		{"banner-updating", 880, 600, 1, bannerUpdating, false, nil},
+		{"banner-tools", 880, 600, 1, bannerTools, false, nil},
+		{"banner-failed", 880, 600, 1, bannerFailed, false, nil},
+		{"banner-checking", 880, 600, 1, bannerChecking, false, nil},
+		{"banner-150", 880, 600, 1.5, bannerAvailable, false, nil},
+		{"banner-small", 560, 520, 1, bannerAvailable, false, nil},
+		{"banner-small-failed", 560, 520, 1, bannerFailed, false, nil},
+		{"banner-narrow", 400, 320, 1, bannerAvailable, false, nil},
 	} {
 		u := New(func(system.Action) {})
 		u.isoEnter = true
@@ -328,10 +333,13 @@ func TestBannerSheet(t *testing.T) {
 		if tt.held {
 			u.kb.press(&b.update, "U", 2*time.Second, now.Add(-1200*time.Millisecond))
 		}
-		snapshotFrames(t, tt.name, tt.w, tt.h, tt.scale, 2, func(gtx layout.Context, frame int) {
+		snapshotFrames(t, tt.name, tt.w, tt.h, tt.scale, 3, func(gtx layout.Context, frame int) {
 			if frame == 0 {
 				u.home.field.editor.SetText(testLink)
 				u.home.field.editor.SetCaret(u.home.field.editor.Len(), 0)
+			}
+			if frame == 1 && tt.focus != nil {
+				gtx.Execute(key.FocusCmd{Tag: tt.focus(b)})
 			}
 			u.Layout(gtx)
 		})

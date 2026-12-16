@@ -126,31 +126,76 @@ func TestBannerEnterOnFocusedUpdate(t *testing.T) {
 	}
 }
 
-func TestBannerDontShowAgain(t *testing.T) {
+func TestBannerDismiss(t *testing.T) {
 	h := newUIHarness(t)
-	path := h.withSettings()
 	h.check(checkResult{version: "3.0.1"}, false)
+	// No key: Alt+N does nothing.
 	h.altTap("N")
+	if h.u.banner.kind != bannerAvailable {
+		t.Fatal("Alt+N acted")
+	}
+	// The arrow keys reach Dismiss; it hides the banner until the next check.
+	h.tap(key.NameDownArrow, 0)
+	h.tap(key.NameDownArrow, 0)
+	h.tap(key.NameRightArrow, 0)
+	if !h.focused(&h.u.banner.dismiss) {
+		t.Fatal("→ did not reach Dismiss")
+	}
+	h.tap(key.NameReturn, 0)
 	if h.u.banner.kind != bannerNone {
-		t.Fatal("Alt+N did not hide the banner")
+		t.Fatal("Dismiss did not hide the banner")
 	}
-	if got := loadFile(t, path).SkipUpdateVersion; got != "3.0.1" {
-		t.Fatalf("SkipUpdateVersion = %q", got)
+	if !h.focused(&h.u.home.field.editor) {
+		t.Fatal("the field did not get the focus back")
 	}
-	// The next automatic check stays quiet about 3.0.1, not about 3.0.2.
 	h.check(checkResult{version: "3.0.1"}, false)
-	if h.u.banner.kind != bannerNone {
-		t.Fatal("the hidden version came back")
-	}
-	h.check(checkResult{version: "3.0.2"}, false)
 	if h.u.banner.kind != bannerAvailable {
-		t.Fatal("a newer version did not show")
+		t.Fatal("the next check did not show the banner again")
 	}
-	// A check by hand shows it anyway.
-	h.altTap("N")
-	h.check(checkResult{version: "3.0.2"}, true)
+}
+
+func TestBannerStopUpdate(t *testing.T) {
+	h := newUIHarness(t)
+	h.check(checkResult{version: "3.0.1"}, false)
+	// Held until it fires; the release comes while the update runs.
+	h.queue(key.Event{Name: "U", Modifiers: key.ModAlt, State: key.Press})
+	h.now = h.now.Add(2100 * time.Millisecond)
+	h.frame()
+	h.frame()
+	h.queue(key.Event{Name: "U", Modifiers: key.ModAlt, State: key.Release})
+	if h.u.banner.kind != bannerUpdating {
+		t.Fatalf("banner %v", h.u.banner.kind)
+	}
+	h.u.st.s.HoldSeconds = 0
+	// × is the banner's only button now; Enter on it stops the update.
+	h.tap(key.NameDownArrow, 0)
+	h.tap(key.NameDownArrow, 0)
+	if !h.focused(&h.u.banner.stop) {
+		t.Fatal("↓ did not reach ×")
+	}
+	h.now = h.now.Add(fakeUpdateFor / 2)
+	h.tap(key.NameReturn, 0)
 	if h.u.banner.kind != bannerAvailable {
-		t.Fatal("a check by hand did not show the hidden version")
+		t.Fatalf("after ×: banner %v", h.u.banner.kind)
+	}
+	if h.u.kb.holding(&h.u.banner.update) != nil {
+		t.Fatal("the Update box still shows Alt+U as held")
+	}
+	if !h.focused(&h.u.home.field.editor) {
+		t.Fatal("the field did not get the focus back")
+	}
+	// A new frame must come, so Alt+U of the new state is routed.
+	if at, ok := h.r.WakeupTime(); !ok || at.After(h.now) {
+		t.Fatal("no new frame after ×")
+	}
+	h.frame()
+	// Once it restarts, there is no × any more.
+	h.altTap("U")
+	h.frame()
+	h.now = h.now.Add(fakeUpdateFor)
+	h.frame()
+	if g := h.u.bannerGrid(); len(g) != 0 {
+		t.Fatalf("restarting: grid %v, banner %v", g, h.u.banner.kind)
 	}
 }
 

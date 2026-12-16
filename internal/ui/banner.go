@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"slices"
 	"time"
 
 	"gioui.org/font"
@@ -17,8 +18,9 @@ import (
 
 // The update banner at the bottom of Home (ui/design.md section 5,
 // features/updates.md). It shows what the update check found: a new
-// ytBATCH (hold Alt+U to update, Alt+N hides it for this version), the
-// update in progress, tools that were updated, or a failed check. It never
+// ytBATCH (hold Alt+U to update, Dismiss hides it until the next check),
+// the update in progress (× stops it), tools that were updated, or a failed
+// check. Only Preferences switches it off for good. It never
 // shows on other screens; a finding waits there until Home comes back.
 //
 // Phase A: the check and the update are made up (fakeCheck, fakeUpdateFor).
@@ -29,8 +31,8 @@ type bannerKind int
 
 const (
 	bannerNone      bannerKind = iota
-	bannerAvailable            // a new ytBATCH: hold Alt+U Update, Alt+N Don't show again
-	bannerUpdating             // ytBATCH updates itself, then restarts
+	bannerAvailable            // a new ytBATCH: hold Alt+U Update, Dismiss
+	bannerUpdating             // ytBATCH updates itself, then restarts; × stops it
 	bannerTools                // tools were updated: info, ×, gone after toolsBannerFor
 	bannerFailed               // the check failed: Alt+U Retry, ×
 	bannerChecking             // a check the user asked for is running
@@ -43,15 +45,16 @@ const (
 )
 
 var (
-	colBannerSub      = color.NRGBA{A: 0xBF} // black at 75 %
-	colBannerHot      = color.NRGBA{A: 0x14} // hover and focus on yellow
-	colBannerFill     = color.NRGBA{A: 0x38} // the Update box while U is held
+	colBannerSub      = color.NRGBA{A: 0xBF}                   // black at 75 %
+	colBannerFill     = color.NRGBA{A: 0x38}                   // the Update box while U is held
+	colBannerFillHot  = color.NRGBA{R: 0xF2, G: 0xE6, A: 0x50} // the same on the inverted (hot) box
+	colBannerPlusHot  = color.NRGBA{R: 0xF2, G: 0xE6, A: 0x99}
 	colBannerTrack    = color.NRGBA{A: 0x2E} // the update progress bar's track
 	colBannerPlus     = color.NRGBA{A: 0x99}
 	colQuietBar       = rgb(0x141414)
 	colQuietLine      = rgb(0x2A2A2A)
 	colQuietButton    = rgb(0x555555)
-	colQuietButtonHot = rgb(0x1C1C1C)
+	colQuietButtonHot = rgb(0x2E2E2E)
 )
 
 // checkResult is what an update check found.
@@ -90,16 +93,17 @@ type banner struct {
 	since   time.Time // updating: when it started; tools: when Home first showed it
 
 	checking  bool
-	manual    bool // the running check was asked for (Preferences, Retry)
 	checks    int
 	results   chan checkResult
 	lastCheck time.Time // zero: never
 	last      string    // what the last check found, for Preferences
 
-	height int // drawn height in the last frame, for the tests
+	now    time.Time // the frame's time, from tickBanner
+	height int       // drawn height in the last frame, for the tests
 
 	update  press // hold Alt+U; the mouse clicks once
-	dismiss press // Alt+N: don't show again for this version
+	dismiss press // hides the banner until the next check; no key (user, 2026-12-16)
+	stop    press // × while updating: stops the update
 	retry   press // Alt+U
 	close   press // ×
 }
@@ -112,14 +116,13 @@ func (u *UI) StartUpdateCheck() {
 }
 
 // checkForUpdates starts a check in the background. A check the user asked
-// for (manual) shows "Checking…" on the banner and shows a version even if
-// its banner was hidden with Don't show again.
+// for (manual) shows "Checking…" on the banner.
 func (u *UI) checkForUpdates(manual bool) {
 	b := &u.banner
 	if b.checking || b.kind == bannerUpdating {
 		return
 	}
-	b.checking, b.manual = true, manual
+	b.checking = true
 	if manual {
 		b.kind = bannerChecking
 	}
@@ -140,6 +143,7 @@ func (u *UI) checkForUpdates(manual bool) {
 // with the time. It runs every frame, on every screen.
 func (u *UI) tickBanner(now time.Time) {
 	b := &u.banner
+	b.now = now
 	if b.checking {
 		select {
 		case r := <-b.results:
@@ -172,10 +176,8 @@ func (u *UI) checkDone(r checkResult, now time.Time) {
 		b.kind, b.err = bannerFailed, r.err
 		b.last = "failed, " + r.err
 	case r.version != "":
+		b.kind, b.version = bannerAvailable, r.version
 		b.last = "ytBATCH " + r.version + " available"
-		if b.manual || r.version != u.st.s.SkipUpdateVersion {
-			b.kind, b.version = bannerAvailable, r.version
-		}
 	case r.tools != "":
 		b.kind, b.tools = bannerTools, r.tools
 		b.last = "tools updated"
@@ -201,8 +203,8 @@ func (u *UI) bannerShown() bool {
 	return u.cur == scrHome && u.st.s.ShowUpdateBanner && u.banner.kind != bannerNone
 }
 
-// bannerBindings are the banner's keys on Home: Alt+U (held to update, or
-// Retry) and Alt+N.
+// bannerBindings are the banner's keys on Home: Alt+U, held to update, or
+// Retry. The other buttons have no key; the arrow keys reach them.
 func (u *UI) bannerBindings() []binding {
 	if !u.bannerShown() {
 		return nil
@@ -210,10 +212,7 @@ func (u *UI) bannerBindings() []binding {
 	b := &u.banner
 	switch b.kind {
 	case bannerAvailable:
-		return []binding{
-			{key: "U", alt: true, hold: u.holdTime(), p: &b.update},
-			{key: "N", alt: true, p: &b.dismiss},
-		}
+		return []binding{{key: "U", alt: true, hold: u.holdTime(), p: &b.update}}
 	case bannerFailed:
 		return []binding{{key: "U", alt: true, p: &b.retry}}
 	}
@@ -229,6 +228,10 @@ func (u *UI) bannerGrid() []event.Tag {
 	switch b.kind {
 	case bannerAvailable:
 		return []event.Tag{&b.update, &b.dismiss}
+	case bannerUpdating:
+		if !b.restarting(b.now) {
+			return []event.Tag{&b.stop}
+		}
 	case bannerTools:
 		return []event.Tag{&b.close}
 	case bannerFailed:
@@ -237,29 +240,45 @@ func (u *UI) bannerGrid() []event.Tag {
 	return nil
 }
 
-// updateBanner runs the banner's buttons. It reports whether one acted.
-func (u *UI) updateBanner(gtx layout.Context) bool {
+// restarting reports whether the update is done and ytBATCH restarts; it
+// can no longer be stopped then.
+func (b *banner) restarting(now time.Time) bool {
+	return b.kind == bannerUpdating && now.Sub(b.since) >= fakeUpdateFor
+}
+
+// updateBanner runs the banner's buttons. A button that had the focus and
+// is gone now gives it back to the link field.
+func (u *UI) updateBanner(gtx layout.Context) {
 	b := &u.banner
 	// Enter and Space on the focused Update button need holding too.
 	b.update.hold = u.holdTime()
-	acted := false
 	for _, a := range []struct {
 		p    *press
 		kind bannerKind
 		do   func()
 	}{
-		{&b.update, bannerAvailable, func() { b.kind, b.since = bannerUpdating, gtx.Now }},
-		{&b.dismiss, bannerAvailable, func() {
-			b.kind = bannerNone
-			u.st.s.SkipUpdateVersion = b.version
-			u.st.save()
+		{&b.update, bannerAvailable, func() {
+			b.kind, b.since = bannerUpdating, gtx.Now
+			// Alt+U (or Enter) is still down, but its release no longer
+			// reaches the banner: without this the box would show it as
+			// held when the update is stopped.
+			u.kb.forget(&b.update)
+		}},
+		{&b.dismiss, bannerAvailable, func() { b.kind = bannerNone }},
+		{&b.stop, bannerUpdating, func() {
+			// Phase B stops the download and keeps the running version.
+			if !b.restarting(gtx.Now) {
+				b.kind = bannerAvailable
+			}
 		}},
 		{&b.retry, bannerFailed, func() { u.checkForUpdates(true) }},
 		{&b.close, bannerNone, func() { b.kind = bannerNone }},
 	} {
 		if a.p.update(gtx, &u.kb) && u.bannerShown() && (a.kind == bannerNone || a.kind == b.kind) {
 			a.do()
-			acted = true
+			// The keys of the new state were not read in this frame; a new
+			// frame registers them, or their first press would be lost.
+			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
 	if b.kind == bannerUpdating && u.cur == scrHome {
@@ -271,7 +290,12 @@ func (u *UI) updateBanner(gtx layout.Context) bool {
 		}
 		gtx.Execute(op.InvalidateCmd{At: b.since.Add(toolsBannerFor)})
 	}
-	return acted
+	grid := u.bannerGrid()
+	for _, p := range []*press{&b.update, &b.dismiss, &b.stop, &b.retry, &b.close} {
+		if gtx.Focused(p) && !slices.Contains(grid, event.Tag(p)) {
+			u.home.field.focus(gtx)
+		}
+	}
 }
 
 // bannerLook is what the banner shows in its current state.
@@ -294,8 +318,12 @@ func (u *UI) bannerLook(gtx layout.Context) bannerLook {
 		if p >= 1 {
 			text = b.version + " · restarting"
 		}
-		return bannerLook{title: "Updating ytBATCH…", text: text,
+		lk := bannerLook{title: "Updating ytBATCH…", text: text,
 			buttons: []layout.Widget{func(gtx layout.Context) layout.Dimensions { return u.bannerProgress(gtx, p) }}}
+		if p < 1 {
+			lk.buttons = append(lk.buttons, u.bannerClose(&b.stop, 32, 12, false))
+		}
+		return lk
 	case bannerTools:
 		return bannerLook{title: "Tools updated", text: b.tools,
 			buttons: []layout.Widget{u.bannerClose(&b.close, 32, 12, false)}}
@@ -319,9 +347,6 @@ func (u *UI) layoutBanner(gtx layout.Context) layout.Dimensions {
 	if lk.quiet {
 		padY, minH = gtx.Dp(4), gtx.Dp(40)
 		textSize, textCol, subCol = 12, colSecondary, colSecondary
-	}
-	if u.banner.kind == bannerUpdating {
-		padR = padL
 	}
 	gap := gtx.Dp(14)
 	inner := max(width-padL-padR, 0)
@@ -421,42 +446,54 @@ func (u *UI) bannerUpdateBox(gtx layout.Context) layout.Dimensions {
 	b := &u.banner
 	h := u.kb.holding(&b.update)
 	hold := u.holdTime()
+	fg, plus := bannerInk(b.update.hot(gtx, &u.kb))
 	var parts []layout.Widget
 	if hold > 0 {
 		parts = append(parts, func(gtx layout.Context) layout.Dimensions {
-			return label(gtx, u.shaper, textStyle{Size: 11, Color: colBackground}, "hold")
+			return label(gtx, u.shaper, textStyle{Size: 11, Color: fg}, "hold")
 		})
 	}
 	parts = append(parts,
-		u.bannerCaps("U", b.update.down(&u.kb), colBannerPlus),
+		u.bannerCaps("U", b.update.down(&u.kb), plus),
 		func(gtx layout.Context) layout.Dimensions {
-			return label(gtx, u.shaper, textStyle{Size: 13, Weight: font.SemiBold, Color: colBackground}, "Update")
+			return label(gtx, u.shaper, textStyle{Size: 13, Weight: font.SemiBold, Color: fg}, "Update")
 		})
 	var p float32
 	if h != nil && h.holdFor > 0 {
 		p = u.kb.progress(&b.update, gtx.Now)
 		parts = append(parts, func(gtx layout.Context) layout.Dimensions {
-			return label(gtx, u.shaper, textStyle{Size: 11, Color: colBackground},
+			return label(gtx, u.shaper, textStyle{Size: 11, Color: fg},
 				fmt.Sprintf("%.1f / %d s", p*float32(hold.Seconds()), int(hold.Seconds())))
 		})
 		gtx.Execute(op.InvalidateCmd{}) // the box fills
 	}
-	return u.bannerButton(gtx, &b.update, 36, 14, max(gtx.Dp(1.5), 1), colBackground, colBannerHot, p, parts)
+	return u.bannerButton(gtx, &b.update, 36, 14, max(gtx.Dp(1.5), 1), colBackground, colBackground, p, parts)
 }
 
-// bannerDismiss is "[Alt]+[N] Don't show again", underlined.
+// bannerInk is the text color and the "+" color of a button on the yellow
+// banner: black, or yellow when it is inverted (hover, focus).
+func bannerInk(hot bool) (fg, plus color.NRGBA) {
+	if hot {
+		return colYellow, colBannerPlusHot
+	}
+	return colBackground, colBannerPlus
+}
+
+// bannerDismiss is "Dismiss", underlined, without a key (user, 2026-12-16):
+// it hides the banner until the next check. Switching it off for good is
+// up to Preferences.
 func (u *UI) bannerDismiss(gtx layout.Context) layout.Dimensions {
 	b := &u.banner
+	fg, _ := bannerInk(b.dismiss.hot(gtx, &u.kb))
 	parts := []layout.Widget{
-		u.bannerCaps("N", b.dismiss.down(&u.kb), colBannerPlus),
 		func(gtx layout.Context) layout.Dimensions {
-			d := label(gtx, u.shaper, textStyle{Size: 12, Color: colBackground}, "Don't show again")
+			d := label(gtx, u.shaper, textStyle{Size: 12, Color: fg}, "Dismiss")
 			y := d.Size.Y - d.Baseline + gtx.Dp(2)
-			paint.FillShape(gtx.Ops, colBackground, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(d.Size.X, y+max(gtx.Dp(1), 1))}.Op())
+			paint.FillShape(gtx.Ops, fg, clip.Rect{Min: image.Pt(0, y), Max: image.Pt(d.Size.X, y+max(gtx.Dp(1), 1))}.Op())
 			return d
 		},
 	}
-	return u.bannerButton(gtx, &b.dismiss, 36, 8, 0, colBackground, colBannerHot, 0, parts)
+	return u.bannerButton(gtx, &b.dismiss, 36, 12, 0, colBackground, colBackground, 0, parts)
 }
 
 // bannerRetry is "[Alt]+[U] Retry" on the quiet bar.
@@ -477,7 +514,8 @@ func (u *UI) bannerRetry(gtx layout.Context) layout.Dimensions {
 
 // bannerButton draws parts side by side in a box of height h with an
 // outline of width line (0: none), filled to fill (0 to 1) from the left.
-// Hover and focus tint it with hot.
+// Hover and focus fill it with hot (black on the yellow banner, so the
+// button shows inverted).
 func (u *UI) bannerButton(gtx layout.Context, p *press, h, padX unit.Dp, line int, lineCol, hot color.NRGBA, fill float32, parts []layout.Widget) layout.Dimensions {
 	cgtx := gtx
 	cgtx.Constraints.Min = image.Point{}
@@ -496,7 +534,11 @@ func (u *UI) bannerButton(gtx layout.Context, p *press, h, padX unit.Dp, line in
 		paint.FillShape(gtx.Ops, hot, clip.UniformRRect(box, r).Op(gtx.Ops))
 	}
 	if fill > 0 {
-		paint.FillShape(gtx.Ops, colBannerFill, clip.UniformRRect(image.Rect(0, 0, int(float32(size.X)*fill), size.Y), r).Op(gtx.Ops))
+		fc := colBannerFill
+		if p.hot(gtx, &u.kb) && hot == colBackground {
+			fc = colBannerFillHot
+		}
+		paint.FillShape(gtx.Ops, fc, clip.UniformRRect(image.Rect(0, 0, int(float32(size.X)*fill), size.Y), r).Op(gtx.Ops))
 	}
 	off := op.Offset(image.Pt(px, (size.Y-cd.Size.Y)/2)).Push(gtx.Ops)
 	content.Add(gtx.Ops)
@@ -509,15 +551,13 @@ func (u *UI) bannerButton(gtx layout.Context, p *press, h, padX unit.Dp, line in
 func (u *UI) bannerClose(p *press, box, icon unit.Dp, quiet bool) layout.Widget {
 	return func(gtx layout.Context) layout.Dimensions {
 		size := image.Pt(gtx.Dp(box), gtx.Dp(box))
-		c, hot := colBackground, colBannerHot
+		c, hot, hotC := colBackground, colBackground, colYellow
 		if quiet {
-			c, hot = colSecondary, colQuietButtonHot
+			c, hot, hotC = colSecondary, colQuietButtonHot, u.accent
 		}
 		if p.hot(gtx, &u.kb) {
 			paint.FillShape(gtx.Ops, hot, clip.UniformRRect(image.Rectangle{Max: size}, gtx.Dp(4)).Op(gtx.Ops))
-			if quiet {
-				c = u.accent
-			}
+			c = hotC
 		}
 		is := gtx.Dp(icon)
 		off := op.Offset(image.Pt((size.X-is)/2, (size.Y-is)/2)).Push(gtx.Ops)

@@ -20,7 +20,6 @@ type Settings struct {
 	// ytBATCH
 	CheckUpdatesOnStartup bool
 	ShowUpdateBanner      bool
-	SkipUpdateVersion     string // the ytBATCH update whose banner "Don't show again" hid
 	KeepHistory           bool
 	Language              string // "English" or "Deutsch"
 
@@ -127,7 +126,6 @@ func (s *Settings) entries() []entry {
 	return []entry{
 		{section: "ytBATCH", key: "CheckForUpdatesOnStartup", b: &s.CheckUpdatesOnStartup},
 		{section: "ytBATCH", key: "ShowUpdateBanner", b: &s.ShowUpdateBanner},
-		{section: "ytBATCH", key: "SkipUpdateVersion", s: &s.SkipUpdateVersion, comment: "set by \"Don't show again\" on the update banner"},
 		{section: "ytBATCH", key: "KeepDownloadHistory", b: &s.KeepHistory},
 		{section: "ytBATCH", key: "Language", s: &s.Language, comment: "English or Deutsch"},
 		{section: "Download", key: "DefaultAudioFormat", s: &s.DefaultAudio, comment: "none, source, wav, mp3, m4a or flac"},
