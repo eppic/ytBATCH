@@ -118,7 +118,7 @@ func TestFind(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := Options{Root: root, Cookies: "c.txt"}.args()
-	want := []string{"--js-runtimes", "deno:" + deno, "--cookies", "c.txt"}
+	want := []string{"--encoding", "utf-8", "--js-runtimes", "deno:" + deno, "--cookies", "c.txt"}
 	if len(a) != len(want) {
 		t.Fatalf("args = %q", a)
 	}

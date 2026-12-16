@@ -48,10 +48,14 @@ type Options struct {
 	Config  string // the yt-dlp config file, used if it exists (downloads only)
 }
 
-// args are the options every run gets: ytBATCH's own deno for YouTube's
-// JavaScript challenges, if there is one, and the cookies.
+// args are the options every run gets: UTF-8 output, ytBATCH's own deno
+// for YouTube's JavaScript challenges, if there is one, and the cookies.
+//
+// yt-dlp.exe writes in the system's ANSI code page (cp1252 on a German or
+// US Windows) even with PYTHONIOENCODING set: "ä" came as one byte and the
+// titles and file paths read back broken. --encoding makes it write UTF-8.
 func (o Options) args() []string {
-	var a []string
+	a := []string{"--encoding", "utf-8"}
 	deno := filepath.Join(o.Root, "tools", exeName("deno"))
 	if fi, err := os.Stat(deno); err == nil && !fi.IsDir() {
 		a = append(a, "--js-runtimes", "deno:"+deno)
@@ -62,7 +66,8 @@ func (o Options) args() []string {
 	return a
 }
 
-// command is yt-dlp with args, without a console window, writing UTF-8.
+// command is yt-dlp with args, without a console window. The variables ask
+// Python for UTF-8 as well (yt-dlp run from source honors them).
 func command(ctx context.Context, exe string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, exe, args...)
 	cmd.Env = append(os.Environ(), "PYTHONUTF8=1", "PYTHONIOENCODING=utf-8")
