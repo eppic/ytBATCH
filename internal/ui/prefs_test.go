@@ -337,3 +337,27 @@ func TestPrefsCookiesNeedTheFile(t *testing.T) {
 		t.Fatal("Cookies off with cookies.txt")
 	}
 }
+
+// Two ytBATCH share settings.ini: closing one must not undo what the
+// other saved.
+func TestSaveWindowKeepsOtherInstance(t *testing.T) {
+	h := newUIHarness(t)
+	path := h.withSettings()
+	h.u.st.s.RememberWindowSize = true
+	h.u.st.save()
+
+	var other UI
+	other.UseSettings(path)
+	other.st.s.ShowUpdateBanner = !other.st.s.ShowUpdateBanner
+	time.Sleep(20 * time.Millisecond) // a new file time
+	other.st.save()
+
+	h.u.SaveWindow(config.Window{Width: 700, Height: 500})
+	s := loadFile(t, path)
+	if s.ShowUpdateBanner != other.st.s.ShowUpdateBanner {
+		t.Error("closing one ytBATCH undid a setting of the other")
+	}
+	if s.Window.Width != 700 {
+		t.Errorf("window width %d, want 700", s.Window.Width)
+	}
+}

@@ -98,7 +98,10 @@ func (u *UI) applySettings() {
 }
 
 // saveZoom saves the zoom level when it changed and is remembered.
+// Like SaveWindow it reads the file first: another ytBATCH may have
+// changed it, and only the zoom is ours to write.
 func (u *UI) saveZoom() {
+	u.st.reload()
 	if pct := zoomPercent(u.zoom.level); u.st.s.RememberZoom && pct != u.st.s.Zoom {
 		u.st.s.Zoom = pct
 		u.st.save()
@@ -116,6 +119,9 @@ func (u *UI) RestoreWindow() (w config.Window, size, pos bool) {
 // SaveWindow saves the window state when it closes, as far as it is
 // remembered.
 func (u *UI) SaveWindow(w config.Window) {
+	// A second ytBATCH may have saved settings since we read them; keep
+	// those and change only the window.
+	u.st.reload()
 	s := &u.st.s
 	n := s.Window
 	if s.RememberWindowSize {
