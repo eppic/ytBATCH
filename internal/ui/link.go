@@ -2,6 +2,7 @@ package ui
 
 import (
 	"math/rand/v2"
+	"net"
 	"net/url"
 	"strings"
 	"unicode"
@@ -20,7 +21,35 @@ func cleanLink(s string) string {
 			s = strings.TrimSpace(s[1 : len(s)-1])
 		}
 	}
+	if strings.IndexFunc(s, unicode.IsSpace) >= 0 {
+		if l := linkInText(s); l != "" {
+			return l
+		}
+	}
 	return s
+}
+
+// linkInText finds the link in text like "Check this out: https://…", as
+// messengers copy it. Only one with "://" or "www." counts, and only if it
+// is the only one.
+func linkInText(s string) string {
+	found := ""
+	for _, w := range strings.Fields(s) {
+		w = strings.TrimLeft(w, "(<[\"'")
+		w = strings.TrimRight(w, ")>]\"'.,;:!?")
+		lw := strings.ToLower(w)
+		if !strings.Contains(lw, "://") && !strings.HasPrefix(lw, "www.") {
+			continue
+		}
+		if _, ok := parseLink(w); !ok {
+			continue
+		}
+		if found != "" {
+			return ""
+		}
+		found = w
+	}
+	return found
 }
 
 // parseLink reports whether s (already cleaned) is a web link: http or
@@ -46,8 +75,11 @@ func parseLink(s string) (*url.URL, bool) {
 
 // validHost accepts names like youtu.be or www.example.co.uk: labels of
 // letters, digits and hyphens, and a top-level domain of at least two
-// letters.
+// letters. Also localhost and IP addresses, e.g. of a media server at home.
 func validHost(h string) bool {
+	if strings.EqualFold(h, "localhost") || net.ParseIP(h) != nil {
+		return true
+	}
 	labels := strings.Split(strings.TrimSuffix(h, "."), ".")
 	if len(labels) < 2 {
 		return false

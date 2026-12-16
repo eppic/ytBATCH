@@ -19,9 +19,17 @@ func TestIsLink(t *testing.T) {
 		{"", false},
 		{"p", false},
 		{"hello there", false},
-		{"https://example.com/a b", false},
+		// A link in text, as messengers copy it.
+		{"https://example.com/a b", true},
+		{"Check this out: https://youtu.be/dQw4w9WgXcQ!", true},
+		{"(see www.youtube.com/watch?v=dQw4w9WgXcQ)", true},
+		{"https://a.com/x and https://b.com/y", false},
+		{"look at example.com now", false},
 		{"ftp://example.com/file", false},
-		{"https://localhost/a", false},
+		{"https://localhost/a", true},
+		{"http://192.168.1.20:8096/v", true},
+		{"http://[::1]/v", true},
+		{"http://999.1.1.1/v", false},
 		{"https://example.c/a", false},
 		{"https://example.123/a", false},
 		{"https://-bad.com/a", false},
@@ -32,6 +40,15 @@ func TestIsLink(t *testing.T) {
 		if got := isLink(tt.in); got != tt.want {
 			t.Errorf("isLink(%q) = %v, want %v", tt.in, got, tt.want)
 		}
+	}
+}
+
+func TestCleanLinkFromText(t *testing.T) {
+	if got := cleanLink("  Check this out: https://youtu.be/dQw4w9WgXcQ. "); got != "https://youtu.be/dQw4w9WgXcQ" {
+		t.Errorf("cleanLink = %q", got)
+	}
+	if !isPastedLink("Schau mal: https://youtu.be/dQw4w9WgXcQ") {
+		t.Error("a link in pasted text is not taken")
 	}
 }
 
