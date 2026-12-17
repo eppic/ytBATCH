@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -60,7 +61,7 @@ var (
 )
 
 // HoldChoices are the hold durations Preferences cycles through.
-var HoldChoices = []int{0, 1, 2, 3}
+var HoldChoices = []int{0, 1, 2}
 
 // Defaults are the settings of a fresh install, as in 2.9.3 plus the new
 // 3.0 entries.
@@ -78,7 +79,7 @@ func Defaults() Settings {
 		EmbedThumbnail:          true,
 		PlaylistSubfolders:      true,
 
-		HoldSeconds:            2,
+		HoldSeconds:            1,
 		RememberZoom:           true,
 		RememberWindowSize:     true,
 		RememberWindowPosition: true,
@@ -135,7 +136,7 @@ func (s *Settings) entries() []entry {
 		{section: "Download", key: "UseCookiesByDefault", b: &s.CookiesByDefault},
 		{section: "Download", key: "DownloadVideoThumbnailForAudio", b: &s.EmbedThumbnail},
 		{section: "Download", key: "PlaylistsInSubfolders", b: &s.PlaylistSubfolders},
-		{section: "Advanced", key: "HoldKeySeconds", i: &s.HoldSeconds, comment: "0 (off) to 3"},
+		{section: "Advanced", key: "HoldKeySeconds", i: &s.HoldSeconds, comment: "0 (off) to 2"},
 		{section: "Advanced", key: "RememberZoom", b: &s.RememberZoom},
 		{section: "Advanced", key: "RememberWindowSize", b: &s.RememberWindowSize, comment: "also whether it was maximized"},
 		{section: "Advanced", key: "RememberWindowPosition", b: &s.RememberWindowPosition},
@@ -216,7 +217,7 @@ func (s *Settings) normalize() {
 	s.Language = pick(s.Language, Languages, d.Language)
 	s.DefaultAudio = strings.ToLower(pick(s.DefaultAudio, AudioFormats, d.DefaultAudio))
 	s.DefaultVideo = strings.ToLower(pick(s.DefaultVideo, VideoFormats, d.DefaultVideo))
-	if s.HoldSeconds < 0 || s.HoldSeconds > 3 {
+	if !slices.Contains(HoldChoices, s.HoldSeconds) {
 		s.HoldSeconds = d.HoldSeconds
 	}
 	if s.Zoom < 50 || s.Zoom > 200 {

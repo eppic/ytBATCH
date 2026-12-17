@@ -59,8 +59,8 @@ func TestPrefsTogglesAreSaved(t *testing.T) {
 		s.PlaylistSubfolders == d.PlaylistSubfolders {
 		t.Fatalf("not all switches were saved: %+v", s)
 	}
-	// W cycles 2 s → 3 s → Off → 1 s.
-	for _, want := range []int{3, 0, 1} {
+	// W cycles 1 s → 2 s → Off → 1 s.
+	for _, want := range []int{2, 0, 1} {
 		h.tap("W", 0)
 		if got := loadFile(t, path).HoldSeconds; got != want {
 			t.Fatalf("hold %d, want %d", got, want)

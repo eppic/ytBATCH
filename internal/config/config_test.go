@@ -80,3 +80,16 @@ func TestParseTolerant(t *testing.T) {
 		t.Errorf("a window without height was kept: %+v", s.Window)
 	}
 }
+
+// The hold time is 1 s by default; 3 s is no longer offered, so a saved
+// 3 becomes the default.
+func TestHoldSeconds(t *testing.T) {
+	if d := Defaults().HoldSeconds; d != 1 {
+		t.Fatalf("default hold %d", d)
+	}
+	for v, want := range map[string]int{"0": 0, "1": 1, "2": 2, "3": 1, "-1": 1} {
+		if got := Parse([]byte("HoldKeySeconds = " + v)).HoldSeconds; got != want {
+			t.Errorf("HoldKeySeconds = %s gave %d, want %d", v, got, want)
+		}
+	}
+}

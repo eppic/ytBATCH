@@ -256,7 +256,7 @@ func (u *UI) prefsRight() []menuCol {
 			{p: &p.shortcuts, st: rowStyle{keys: []string{"S"}, label: "Generate ytBATCH shortcuts..."}},
 			{p: &p.hold, st: rowStyle{keys: []string{"W"}, label: "Hold Key to Cancel / Update...",
 				value: holdText(s.HoldSeconds), valueOn: s.HoldSeconds > 0}},
-			{hint: "Off · 1 s · 2 s · 3 s (Cancel = Esc, Update = Alt+U)"},
+			{hint: "Off · 1 s · 2 s (Cancel = Esc, Update = Alt+U)"},
 			{p: &p.window, st: rowStyle{keys: []string{"Z"}, label: "Remember Window and Zoom..."}},
 			{hint: rememberText(s)},
 		}},
