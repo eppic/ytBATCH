@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"image"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -306,5 +308,35 @@ func TestBannerFitsDefaultWindow(t *testing.T) {
 	t.Logf("Home with the banner needs %d of %d dp", need, have)
 	if need > have {
 		t.Fatalf("Home with the banner needs %d dp, the default window has %d", need, have)
+	}
+}
+
+// The minimum window shows all of Home also with the banner and the
+// longest message next to LINK/COMMAND: (user, 2026-12-17).
+func TestMinSizeFitsHomeWithBanner(t *testing.T) {
+	h := newUIHarness(t)
+	h.setText("url")
+	h.u.home.field.setNotice(msgNeedLink, true, h.now)
+	for _, iso := range []bool{false, true} {
+		h.u.isoEnter = iso
+		for _, set := range []func(b *banner){
+			func(b *banner) { b.kind, b.version = bannerAvailable, "3.0.1" },
+			func(b *banner) { b.kind, b.err = bannerFailed, "no internet connection (could not reach github.com)" },
+			func(b *banner) { b.kind, b.tools = bannerTools, "yt-dlp 2026.12.10 · ffmpeg · deno 2.6.1" },
+			func(b *banner) { b.kind = bannerChecking },
+		} {
+			set(&h.u.banner)
+			for lvl := -zoomDefault; lvl < len(zoomLevels)-zoomDefault; lvl++ {
+				h.u.zoom.level = lvl
+				mw, mh := h.u.MinSize()
+				h.size = image.Pt(int(math.Ceil(float64(mw))), int(math.Ceil(float64(mh))))
+				h.frame()
+				need, have := h.u.home.scroll.need+h.u.banner.height, h.size.Y-int(titleBarHeight)
+				if need > have {
+					t.Errorf("ISO %v, banner %d, zoom %.0f %%: Home with the banner needs %d px, the minimum window has %d",
+						iso, h.u.banner.kind, h.u.zoom.factor()*100, need, have)
+				}
+			}
+		}
 	}
 }

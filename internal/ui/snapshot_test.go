@@ -158,7 +158,7 @@ func TestHomeSheet(t *testing.T) {
 	}{
 		{"home", 880, 600, 1, 0},
 		{"home-150", 880, 600, 1.5, 0},
-		{"home-small", 560, 525, 1, 0},
+		{"home-small", 560, 575, 1, 0},
 		{"home-narrow", 400, 320, 1, 0},
 		{"home-tiny", 300, 240, 1, 0},
 		{"home-zoom-125", 700, 650, 1, 2},
@@ -203,7 +203,7 @@ func TestActionSheet(t *testing.T) {
 		{"action", 880, 600, 1, false},
 		{"action-options", 880, 600, 1, true},
 		{"action-150", 880, 600, 1.5, true},
-		{"action-small", 560, 525, 1, true},
+		{"action-small", 560, 575, 1, true},
 		{"action-narrow", 400, 320, 1, true},
 	} {
 		u := New(func(system.Action) {})
@@ -233,7 +233,7 @@ func TestPrefsSheet(t *testing.T) {
 		{"prefs", 880, 720, 1},
 		{"prefs-600", 880, 600, 1},
 		{"prefs-150", 880, 720, 1.5},
-		{"prefs-small", 560, 525, 1},
+		{"prefs-small", 560, 575, 1},
 	} {
 		u := New(func(system.Action) {})
 		u.show(scrPreferences)
@@ -247,7 +247,7 @@ func TestPrefsSheet(t *testing.T) {
 	// Scrolled to the end of the left column, with the scroll bar showing.
 	u := New(func(system.Action) {})
 	u.show(scrPreferences)
-	snapshotFrames(t, "prefs-scrolled", 560, 525, 1, 4, func(gtx layout.Context, frame int) {
+	snapshotFrames(t, "prefs-scrolled", 560, 575, 1, 4, func(gtx layout.Context, frame int) {
 		if frame == 1 {
 			gtx.Execute(key.FocusCmd{Tag: &u.prefs.openGitHub})
 		}
@@ -289,9 +289,9 @@ func TestSnapshotListAll(t *testing.T) {
 		w, h int
 	}{
 		{"list-all", list(listReady, "137"), 880, 600},
-		{"list-all-small", list(listReady, "251"), 560, 525},
+		{"list-all-small", list(listReady, "251"), 560, 575},
 		{"list-all-loading", list(listLoading, ""), 880, 600},
-		{"list-all-failed", list(listFailed, ""), 560, 525},
+		{"list-all-failed", list(listFailed, ""), 560, 575},
 	} {
 		snapshotFrames(t, c.name, c.w, c.h, 1, 3, func(gtx layout.Context, frame int) {
 			c.u.Layout(gtx)
@@ -321,8 +321,8 @@ func TestBannerSheet(t *testing.T) {
 		{"banner-failed", 880, 600, 1, bannerFailed, false, nil},
 		{"banner-checking", 880, 600, 1, bannerChecking, false, nil},
 		{"banner-150", 880, 600, 1.5, bannerAvailable, false, nil},
-		{"banner-small", 560, 525, 1, bannerAvailable, false, nil},
-		{"banner-small-failed", 560, 525, 1, bannerFailed, false, nil},
+		{"banner-small", 560, 575, 1, bannerAvailable, false, nil},
+		{"banner-small-failed", 560, 575, 1, bannerFailed, false, nil},
 		{"banner-narrow", 400, 320, 1, bannerAvailable, false, nil},
 	} {
 		u := New(func(system.Action) {})
@@ -359,7 +359,7 @@ func TestA9Sheet(t *testing.T) {
 		{"a9-audio-format", 880, 600, func(u *UI) {
 			u.openFormatMenu(pendingDownload{link: testLink, audio: true, from: scrAction})
 		}},
-		{"a9-video-format-small", 560, 525, func(u *UI) {
+		{"a9-video-format-small", 560, 575, func(u *UI) {
 			u.openFormatMenu(pendingDownload{link: testLink, from: scrAction})
 		}},
 		{"a9-default-formats", 880, 600, func(u *UI) { u.openDefaultFormats(0) }},
@@ -375,7 +375,7 @@ func TestA9Sheet(t *testing.T) {
 			u.openCustomOptions()
 			u.prompt.notice = `"-f" is set by the menu: use Change Format or List All.`
 		}},
-		{"a9-custom-options-small", 560, 525, func(u *UI) {
+		{"a9-custom-options-small", 560, 575, func(u *UI) {
 			u.action = action{link: testLink}
 			u.openCustomOptions()
 		}},

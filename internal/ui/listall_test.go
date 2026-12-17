@@ -300,7 +300,7 @@ func TestListAllScrollsToPick(t *testing.T) {
 // tables.
 func TestListAllMinSize(t *testing.T) {
 	h := newUIHarness(t)
-	h.size = image.Pt(560, 525-36)
+	h.size = image.Pt(560, 575-36)
 	h.toList()
 	l := &h.u.listAll
 	if l.scroll.view < 150 {
