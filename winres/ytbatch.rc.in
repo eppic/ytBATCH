@@ -1,0 +1,34 @@
+// Windows resources of ytBATCH.exe. scripts/build.sh fills in the
+// @...@ values and compiles this file with llvm-windres.
+
+// Gio uses the icon with ID 1 for the window.
+1 ICON "icon.ico"
+
+// RT_MANIFEST
+1 24 "ytbatch.manifest"
+
+1 VERSIONINFO
+FILEVERSION @FILEVERSION_COMMAS@
+PRODUCTVERSION @FILEVERSION_COMMAS@
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "eppic"
+      VALUE "FileDescription", "ytBATCH"
+      VALUE "FileVersion", "@VERSION@"
+      VALUE "InternalName", "ytBATCH"
+      VALUE "LegalCopyright", "eppic, GPL-3.0"
+      VALUE "OriginalFilename", "ytBATCH.exe"
+      VALUE "ProductName", "ytBATCH"
+      VALUE "ProductVersion", "@VERSION@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 0x04B0
+  END
+END

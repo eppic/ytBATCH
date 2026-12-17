@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="gTop" x1="128" y1="8" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff7468"/><stop offset="1" stop-color="#ff4b45"/>
+    </linearGradient>
+    <linearGradient id="gLeft" x1="22" y1="68" x2="128" y2="250" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f4423a"/><stop offset="1" stop-color="#d42821"/>
+    </linearGradient>
+    <linearGradient id="gRight" x1="128" y1="128" x2="234" y2="190" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#c9221b"/><stop offset="1" stop-color="#a5150f"/>
+    </linearGradient>
+    <linearGradient id="gTapeTop" x1="135.95" y1="58.7" x2="193.19" y2="91.1" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f6f03a"/><stop offset="1" stop-color="#e6dc00"/>
+    </linearGradient>
+    <linearGradient id="gTapeRight" x1="0" y1="104.9" x2="0" y2="159.42" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#d8d000"/><stop offset="1" stop-color="#c4bb00"/>
+    </linearGradient>
+    <linearGradient id="gGear" x1="0" y1="80" x2="0" y2="230" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#eeeeee"/>
+    </linearGradient>
+  </defs>
+
+  <g>
+    <!-- cube -->
+    <polygon points="128.0,8.0 234.0,68.0 234.0,190.0 128.0,250.0 22.0,190.0 22.0,68.0" fill="#c9221b"/>
+    <polygon points="22.0,68.0 128.0,128.0 128.0,250.0 22.0,190.0" fill="url(#gLeft)"/>
+    <polygon points="128.0,128.0 234.0,68.0 234.0,190.0 128.0,250.0" fill="url(#gRight)"/>
+    <polygon points="128.0,8.0 234.0,68.0 128.0,128.0 22.0,68.0" fill="url(#gTop)"/>
+    <!-- edge highlights -->
+    <polyline points="22.0,68.0 128.0,128.0 234.0,68.0" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1.3" stroke-linejoin="round"/>
+    <line x1="128" y1="129" x2="128" y2="249" stroke="#fff" stroke-opacity=".12" stroke-width="1.2"/>
+    <polyline points="22.0,68.0 128.0,8.0 234.0,68.0" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="1"/>
+
+    <!-- tape shadow + tape -->
+    <g fill="#5a0000" fill-opacity=".22" transform="translate(1.6 1.6)">
+      <polygon points="135.9,58.7 193.2,91.1 168.8,104.9 111.6,72.5"/>
+      <polygon points="193.2,91.1 193.2,159.4 168.8,173.2 168.8,104.9"/>
+    </g>
+    <polygon points="135.9,58.7 193.2,91.1 168.8,104.9 111.6,72.5" fill="url(#gTapeTop)"/>
+    <polygon points="193.2,91.1 193.2,159.4 168.8,173.2 168.8,104.9" fill="url(#gTapeRight)"/>
+    <line x1="193.19" y1="91.1" x2="168.81" y2="104.9" stroke="#fffbb0" stroke-opacity=".7" stroke-width="1.1" stroke-linecap="round"/>
+
+    <!-- gear shadows (same as tape) -->
+    <g transform="translate(1.6 1.6)"><g transform="matrix(1 0.566 0 1 0 0)" fill="#5a0000" stroke="#5a0000" opacity=".22" stroke-width="2" stroke-linejoin="round" fill-rule="evenodd">
+      <path d="M70.77,117.65L72.28,124.2A28,28 0 0 1 63.03,126.88L60.81,120.52A21.5,21.5 0 0 1 54.46,119.81L50.89,125.52A28,28 0 0 1 42.46,120.86L45.38,114.81A21.5,21.5 0 0 1 41.39,109.81L34.84,111.32A28,28 0 0 1 32.16,102.07L38.52,99.85A21.5,21.5 0 0 1 39.23,93.5L33.52,89.93A28,28 0 0 1 38.18,81.5L44.23,84.42A21.5,21.5 0 0 1 49.23,80.43L47.72,73.88A28,28 0 0 1 56.97,71.2L59.19,77.56A21.5,21.5 0 0 1 65.54,78.27L69.11,72.56A28,28 0 0 1 77.54,77.22L74.62,83.27A21.5,21.5 0 0 1 78.61,88.27L85.16,86.76A28,28 0 0 1 87.84,96.01L81.48,98.23A21.5,21.5 0 0 1 80.77,104.58L86.48,108.15A28,28 0 0 1 81.82,116.58L75.77,113.66A21.5,21.5 0 0 1 70.77,117.65ZM74.5,99.04A14.5,14.5 0 1 0 45.5,99.04A14.5,14.5 0 1 0 74.5,99.04Z"/><path d="M81.49,131.55L78.77,127.77A19,19 0 0 1 83.87,123.7L86.95,127.18A14.5,14.5 0 0 1 91.09,125.99L91.84,121.4A19,19 0 0 1 98.33,122.12L98.04,126.77A14.5,14.5 0 0 1 101.81,128.85L105.59,126.13A19,19 0 0 1 109.66,131.23L106.18,134.31A14.5,14.5 0 0 1 107.37,138.45L111.96,139.2A19,19 0 0 1 111.24,145.69L106.6,145.4A14.5,14.5 0 0 1 104.51,149.18L107.23,152.95A19,19 0 0 1 102.13,157.03L99.05,153.54A14.5,14.5 0 0 1 94.91,154.74L94.16,159.33A19,19 0 0 1 87.67,158.6L87.96,153.96A14.5,14.5 0 0 1 84.19,151.88L80.41,154.59A19,19 0 0 1 76.34,149.49L79.82,146.41A14.5,14.5 0 0 1 78.63,142.27L74.04,141.53A19,19 0 0 1 74.76,135.03L79.4,135.32A14.5,14.5 0 0 1 81.49,131.55ZM102,140.36A9,9 0 1 0 84,140.36A9,9 0 1 0 102,140.36Z"/>
+    </g></g>
+    <!-- gears -->
+    <g transform="matrix(1 0.566 0 1 0 0)">
+      <path d="M70.77,117.65L72.28,124.2A28,28 0 0 1 63.03,126.88L60.81,120.52A21.5,21.5 0 0 1 54.46,119.81L50.89,125.52A28,28 0 0 1 42.46,120.86L45.38,114.81A21.5,21.5 0 0 1 41.39,109.81L34.84,111.32A28,28 0 0 1 32.16,102.07L38.52,99.85A21.5,21.5 0 0 1 39.23,93.5L33.52,89.93A28,28 0 0 1 38.18,81.5L44.23,84.42A21.5,21.5 0 0 1 49.23,80.43L47.72,73.88A28,28 0 0 1 56.97,71.2L59.19,77.56A21.5,21.5 0 0 1 65.54,78.27L69.11,72.56A28,28 0 0 1 77.54,77.22L74.62,83.27A21.5,21.5 0 0 1 78.61,88.27L85.16,86.76A28,28 0 0 1 87.84,96.01L81.48,98.23A21.5,21.5 0 0 1 80.77,104.58L86.48,108.15A28,28 0 0 1 81.82,116.58L75.77,113.66A21.5,21.5 0 0 1 70.77,117.65ZM74.5,99.04A14.5,14.5 0 1 0 45.5,99.04A14.5,14.5 0 1 0 74.5,99.04Z" fill="url(#gGear)" stroke="url(#gGear)" stroke-width="2" stroke-linejoin="round" fill-rule="evenodd"/>
+      <path d="M81.49,131.55L78.77,127.77A19,19 0 0 1 83.87,123.7L86.95,127.18A14.5,14.5 0 0 1 91.09,125.99L91.84,121.4A19,19 0 0 1 98.33,122.12L98.04,126.77A14.5,14.5 0 0 1 101.81,128.85L105.59,126.13A19,19 0 0 1 109.66,131.23L106.18,134.31A14.5,14.5 0 0 1 107.37,138.45L111.96,139.2A19,19 0 0 1 111.24,145.69L106.6,145.4A14.5,14.5 0 0 1 104.51,149.18L107.23,152.95A19,19 0 0 1 102.13,157.03L99.05,153.54A14.5,14.5 0 0 1 94.91,154.74L94.16,159.33A19,19 0 0 1 87.67,158.6L87.96,153.96A14.5,14.5 0 0 1 84.19,151.88L80.41,154.59A19,19 0 0 1 76.34,149.49L79.82,146.41A14.5,14.5 0 0 1 78.63,142.27L74.04,141.53A19,19 0 0 1 74.76,135.03L79.4,135.32A14.5,14.5 0 0 1 81.49,131.55ZM102,140.36A9,9 0 1 0 84,140.36A9,9 0 1 0 102,140.36Z" fill="url(#gGear)" stroke="url(#gGear)" stroke-width="2" stroke-linejoin="round" fill-rule="evenodd"/>
+    </g>
+  </g>
+</svg>
