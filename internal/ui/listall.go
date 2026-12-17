@@ -368,7 +368,7 @@ func (u *UI) listDownload() {
 	l.stop()
 	o := l.opts
 	r.Spec, r.Playlist, r.Subs, r.Custom = l.chosen, o.playlist, o.subs, o.custom
-	u.startDownload(r, o.cookies)
+	u.startDownload(r, o.cookies, scrListAll)
 }
 
 // Layout: "Formats" with the video's title at the top, the tables in the

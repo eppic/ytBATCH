@@ -179,3 +179,54 @@ func TestDownloadKind(t *testing.T) {
 		}
 	}
 }
+
+// A playlist link with Playlist off is not downloaded: a message says so,
+// P downloads it with Playlist on, Esc goes back to where it started.
+func TestDownloadPlaylistOff(t *testing.T) {
+	h := newUIHarness(t)
+	h.toAction()
+	h.tap("S", 0) // an option that must survive the way back
+	h.tap("A", 0)
+	if h.u.download.req.Playlist {
+		t.Fatal("Playlist is on without P")
+	}
+	h.dlEnd <- ytdlp.ErrPlaylist
+	h.waitDownload()
+	if h.u.cur != scrMenu || h.u.menu.heading != "Playlist" || h.u.screenTitle() != "Download Audio" {
+		t.Fatalf("after the stop: %q (%q)", h.u.screenTitle(), h.u.menu.heading)
+	}
+	h.tap("P", 0)
+	d := &h.u.download
+	if h.u.cur != scrDownloadAudio || d.state != dlRunning || !d.req.Playlist || !d.req.Subs {
+		t.Fatalf("P: %q, state %v, request %+v", h.u.screenTitle(), d.state, d.req)
+	}
+	h.endDownload()
+
+	// Esc returns to the action menu with its options.
+	h2 := newUIHarness(t)
+	h2.toAction()
+	h2.tap("S", 0)
+	h2.tap("V", 0)
+	h2.dlEnd <- ytdlp.ErrPlaylist
+	h2.waitDownload()
+	h2.tap(key.NameEscape, 0)
+	if h2.u.cur != scrAction || !h2.u.action.subsOn || h2.u.action.playlistOn {
+		t.Fatalf("Esc: %q, subs %v", h2.u.screenTitle(), h2.u.action.subsOn)
+	}
+
+	// From List All, Esc returns to the list.
+	h3 := newUIHarness(t)
+	h3.fakeFormats(t)
+	h3.toList()
+	h3.tap(key.NameDownArrow, 0)
+	h3.tap(key.NameReturn, 0)
+	if h3.u.cur != scrDownloadAudio && h3.u.cur != scrDownloadVideo {
+		t.Fatalf("Enter opened %q", h3.u.screenTitle())
+	}
+	h3.dlEnd <- ytdlp.ErrPlaylist
+	h3.waitDownload()
+	h3.tap(key.NameEscape, 0)
+	if h3.u.cur != scrListAll {
+		t.Fatalf("Esc from List All's download: %q", h3.u.screenTitle())
+	}
+}

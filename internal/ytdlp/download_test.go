@@ -1,11 +1,15 @@
 package ytdlp
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDownloadArgs(t *testing.T) {
@@ -125,5 +129,54 @@ func TestParseLineItemsAndAlready(t *testing.T) {
 	}
 	if e := ParseLine("[download] Destination: x.mp3"); e.Already || e.Items != 0 {
 		t.Errorf("destination: %+v", e)
+	}
+}
+
+// fakeYtdlp writes a shell script that prints lines like yt-dlp and then
+// waits $FAKE_WAIT seconds.
+func fakeYtdlp(t *testing.T, lines ...string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a shell")
+	}
+	s := "#!/bin/sh\n"
+	for _, l := range lines {
+		s += "echo '" + l + "'\n"
+	}
+	s += "sleep \"${FAKE_WAIT:-0}\"\n"
+	exe := filepath.Join(t.TempDir(), "yt-dlp")
+	if err := os.WriteFile(exe, []byte(s), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return exe
+}
+
+// With Playlist off, a link that turns out to be a playlist is stopped at
+// once; with Playlist on, or for a single video, yt-dlp runs to its end.
+func TestDownloadStopsPlaylistWhenOff(t *testing.T) {
+	playlist := fakeYtdlp(t,
+		"[youtube:tab] Extracting URL: https://www.youtube.com/playlist?list=PL1",
+		"[download] Downloading playlist: Short Test Videos",
+		"[download] Downloading item 1 of 12")
+	video := fakeYtdlp(t,
+		"[youtube:tab] Downloading just the video abc because of --no-playlist",
+		"[youtube] abc: Downloading webpage")
+	run := func(exe string, on bool) (error, time.Duration) {
+		r := Request{Link: "https://example.com/x", Playlist: on, Dir: t.TempDir()}
+		start := time.Now()
+		err := Download(context.Background(), exe, Options{Root: t.TempDir()}, r, func(Event) {})
+		return err, time.Since(start)
+	}
+
+	t.Setenv("FAKE_WAIT", "3")
+	if err, took := run(playlist, false); !errors.Is(err, ErrPlaylist) || took > 2*time.Second {
+		t.Fatalf("Playlist off: %v after %v", err, took)
+	}
+	t.Setenv("FAKE_WAIT", "0")
+	if err, _ := run(playlist, true); err != nil {
+		t.Fatalf("Playlist on: %v", err)
+	}
+	if err, _ := run(video, false); err != nil {
+		t.Fatalf("single video: %v", err)
 	}
 }

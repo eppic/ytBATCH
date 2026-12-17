@@ -259,21 +259,38 @@ func na(s string) string {
 	return s
 }
 
+// ErrPlaylist means the link is a playlist while Playlist is off: yt-dlp
+// was stopped before it downloaded anything.
+var ErrPlaylist = errors.New("the link is a playlist and Playlist is off")
+
+// startsPlaylist reports whether yt-dlp's line says that it goes through a
+// playlist (also a channel, an album, or a post with several videos).
+// --no-playlist only picks the video of a link that has one as well
+// ("watch?v=…&list=…"); a link to just the playlist still gets all of it.
+func startsPlaylist(line string) bool {
+	return strings.HasPrefix(line, "[download] Downloading playlist: ") ||
+		strings.HasPrefix(line, "[download] Downloading multi_video: ")
+}
+
 // Download runs yt-dlp for r and reports each line to emit. It returns
 // when yt-dlp ends: nil if it succeeded, ctx.Err() if it was cancelled,
-// otherwise yt-dlp's last error. A cancelled run removes the half done
-// files of the video it was working on.
+// ErrPlaylist if it started a playlist although r.Playlist is off,
+// otherwise yt-dlp's last error. A cancelled or stopped run removes the
+// half done files of the video it was working on.
 func Download(ctx context.Context, exe string, o Options, r Request, emit func(Event)) error {
 	if err := os.MkdirAll(r.Dir, 0o755); err != nil {
 		return err
 	}
-	cmd := command(ctx, exe, o.DownloadArgs(r)...)
+	run, stop := context.WithCancel(ctx)
+	defer stop()
+	cmd := command(run, exe, o.DownloadArgs(r)...)
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw
 	if err := cmd.Start(); err != nil {
 		return err
 	}
 	lastErr := ""
+	playlist := false
 	var left leftovers
 	done := make(chan struct{})
 	go func() {
@@ -285,6 +302,10 @@ func Download(ctx context.Context, exe string, o Options, r Request, emit func(E
 			line := sc.Text()
 			if s, ok := strings.CutPrefix(line, "ERROR: "); ok {
 				lastErr = s
+			}
+			if !r.Playlist && !playlist && startsPlaylist(line) {
+				playlist = true
+				stop()
 			}
 			left.see(line)
 			emit(ParseLine(line))
@@ -298,6 +319,9 @@ func Download(ctx context.Context, exe string, o Options, r Request, emit func(E
 	case ctx.Err() != nil:
 		left.remove()
 		return ctx.Err()
+	case playlist:
+		left.remove()
+		return ErrPlaylist
 	case err == nil:
 		return nil
 	case lastErr != "":

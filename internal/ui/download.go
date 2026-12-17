@@ -135,11 +135,13 @@ var runDownload = func(ctx context.Context, r ytdlp.Request, cookies bool, emit 
 }
 
 type download struct {
-	req    ytdlp.Request
-	state  dlState
-	err    string
-	cancel context.CancelFunc
-	shared *dlShared
+	req     ytdlp.Request
+	cookies bool
+	from    screenID // where the download was started
+	state   dlState
+	err     string
+	cancel  context.CancelFunc
+	shared  *dlShared
 
 	// A copy of shared, taken at the start of each frame.
 	lines   []string
@@ -173,8 +175,9 @@ type download struct {
 	lastFocus event.Tag
 }
 
-// startDownload runs yt-dlp for r and shows its progress.
-func (u *UI) startDownload(r ytdlp.Request, cookies bool) {
+// startDownload runs yt-dlp for r and shows its progress. from is the
+// screen it was started on.
+func (u *UI) startDownload(r ytdlp.Request, cookies bool, from screenID) {
 	u.download.stop()
 	r.Dir = u.downloadDir()
 	r.Subfolders = u.st.s.PlaylistSubfolders
@@ -184,7 +187,7 @@ func (u *UI) startDownload(r ytdlp.Request, cookies bool) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	sh := &dlShared{phase: "Starting", done: make(chan struct{})}
-	u.download = download{req: r, cancel: cancel, shared: sh, logFollow: true, phase: "Starting"}
+	u.download = download{req: r, cookies: cookies, from: from, cancel: cancel, shared: sh, logFollow: true, phase: "Starting"}
 	wake, run := u.wake, runDownload
 	go func() {
 		err := run(ctx, r, cookies, func(e ytdlp.Event) {
@@ -294,6 +297,10 @@ func (u *UI) pollDownload() {
 		}
 	case errors.Is(err, context.Canceled):
 		d.state, d.phase = dlCancelled, "Cancelled"
+	case errors.Is(err, ytdlp.ErrPlaylist):
+		d.state, d.phase = dlCancelled, "Cancelled"
+		u.playlistOff()
+		return
 	case errors.Is(err, ytdlp.ErrNotFound):
 		d.state, d.phase = dlFailed, "Failed"
 		d.err = `yt-dlp was not found. ytBATCH looks for it in the "tools" folder next to ytBATCH.exe, then on the PATH.`
@@ -304,6 +311,32 @@ func (u *UI) pollDownload() {
 	// Keys still down from before (e.g. the held Esc) do not continue.
 	u.kb.reset()
 	d.keysDown = map[key.Name]bool{}
+}
+
+// playlistOff says that the link is a playlist while Playlist is off;
+// yt-dlp was stopped before it downloaded anything. A playlist is only
+// downloaded when the user turns Playlist on (user, 2026-12-17): P does
+// that and starts again, Go Back returns to where the download started.
+func (u *UI) playlistOff() {
+	d := &u.download
+	r, cookies, from := d.req, d.cookies, d.from
+	title := scrDownloadVideo.title()
+	if r.Audio {
+		title = scrDownloadAudio.title()
+	}
+	u.openMenu(menuScreen{
+		title:   title,
+		heading: "Playlist",
+		alert:   "This link is a playlist.",
+		text: []string{
+			"Playlist is off for this link, so nothing was downloaded. Turn Playlist on to download the whole playlist.",
+		},
+		items: []choice{{key: "P", label: "Download the Playlist", do: func() {
+			r.Playlist = true
+			u.startDownload(r, cookies, from)
+		}}},
+		back: func() { u.show(from) },
+	}, -1)
 }
 
 // holdTime is how long Esc is held to cancel; 0 = a normal press.
@@ -319,6 +352,9 @@ func (u *UI) updateDownload(gtx layout.Context) {
 		gtx.Execute(key.FocusCmd{Tag: nil})
 	}
 	u.pollDownload()
+	if u.cur != scrDownloadAudio && u.cur != scrDownloadVideo {
+		return // the download ended in a message
+	}
 
 	// The arrows move between Hide Output, Cancel Download and Open
 	// Download Directory; they do not count as "any key".
@@ -412,8 +448,8 @@ func isArrow(n key.Name) bool {
 	return false
 }
 
-// playlist reports whether this is a playlist download: asked for, or a
-// playlist link, which yt-dlp downloads whole even with --no-playlist.
+// playlist reports whether this is a playlist download: asked for, or
+// yt-dlp counts several items.
 func (d *download) playlist() bool { return d.req.Playlist || d.count > 1 }
 
 // downloadKind is the gray line above the title, e.g. "AUDIO · MP3 · PLAYLIST".

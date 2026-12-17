@@ -70,7 +70,7 @@ func (u *UI) downloadOrPick(p pendingDownload, changeFormat bool) {
 		u.openFormatMenu(p)
 		return
 	}
-	u.startDownload(u.request(p.link, p.audio, p.opts), p.cookies)
+	u.startDownload(u.request(p.link, p.audio, p.opts), p.cookies, p.from)
 }
 
 // openFormatMenu shows "Select Audio Format" or "Select Video Format". The
@@ -88,7 +88,7 @@ func (u *UI) openFormatMenu(p pendingDownload) {
 		c := choice{key: f.key, label: f.label, do: func() {
 			r := u.request(p.link, p.audio, p.opts)
 			r.Format = f.value
-			u.startDownload(r, p.cookies)
+			u.startDownload(r, p.cookies, p.from)
 		}}
 		if f.value == "source" {
 			c.detail = "best, not converted"
