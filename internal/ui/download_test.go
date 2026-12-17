@@ -230,3 +230,29 @@ func TestDownloadPlaylistOff(t *testing.T) {
 		t.Fatalf("Esc from List All's download: %q", h3.u.screenTitle())
 	}
 }
+
+// While yt-dlp pauses, the status line says so; the next progress ends it.
+func TestDownloadWaitText(t *testing.T) {
+	sh := &dlShared{}
+	for _, l := range []string{
+		"[ytbatch-title] Me at the zoo",
+		"[download] Sleeping 4.37 seconds as required by the site...",
+	} {
+		sh.add(ytdlp.ParseLine(l))
+	}
+	if sh.wait != "Waiting 5 s (the site asks for it)..." || sh.hasProg {
+		t.Fatalf("wait %q, hasProg %v", sh.wait, sh.hasProg)
+	}
+	sh.add(ytdlp.ParseLine("[ytbatch] downloading|100|1000|NA|NA|NA|NA|10.0%|1KiB|1KiB/s|00:01"))
+	if sh.wait != "" || !sh.hasProg {
+		t.Fatalf("after progress: wait %q, hasProg %v", sh.wait, sh.hasProg)
+	}
+	sh.add(ytdlp.ParseLine("[download] Sleeping 3.00 seconds ..."))
+	if sh.wait != "Waiting 3 s..." || sh.hasProg {
+		t.Fatalf("own sleep: wait %q, hasProg %v", sh.wait, sh.hasProg)
+	}
+	sh.add(ytdlp.ParseLine("[Merger] Merging formats into x.mp4"))
+	if sh.wait != "" {
+		t.Fatalf("after merging: wait %q", sh.wait)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -75,7 +76,8 @@ type dlShared struct {
 	phase    string
 	index    int
 	count    int
-	already  bool // the current file was there from before
+	already  bool   // the current file was there from before
+	wait     string // yt-dlp pauses: what the status line says meanwhile
 	ended    bool
 	err      error
 	done     chan struct{} // closed when yt-dlp has ended
@@ -84,6 +86,9 @@ type dlShared struct {
 func (sh *dlShared) add(e ytdlp.Event) {
 	sh.mu.Lock()
 	defer sh.mu.Unlock()
+	if e.Title != "" || e.Items > 0 || e.Already || e.Progress != nil || (e.Phase != "" && e.Phase != "Downloading") {
+		sh.wait = "" // the pause is over
+	}
 	if e.Title != "" {
 		sh.title, sh.hasProg, sh.already = e.Title, false, false
 	}
@@ -92,6 +97,9 @@ func (sh *dlShared) add(e ytdlp.Event) {
 	}
 	if e.Already {
 		sh.already = true
+	}
+	if e.Wait > 0 {
+		sh.wait, sh.hasProg = waitText(e.Wait, e.WaitSite), false
 	}
 	if e.File != "" {
 		sh.file = e.File
@@ -153,6 +161,7 @@ type download struct {
 	index   int
 	count   int
 	already bool
+	wait    string
 
 	cancelKey press // hold Esc (or B)
 	cancelBtn press // the mouse clicks it twice
@@ -282,7 +291,7 @@ func (u *UI) pollDownload() {
 	d.lines = append(d.lines[:0], sh.lines...)
 	d.prog, d.hasProg = sh.prog, sh.hasProg
 	d.title, d.file, d.phase = sh.title, sh.file, sh.phase
-	d.index, d.count, d.already = sh.index, sh.count, sh.already
+	d.index, d.count, d.already, d.wait = sh.index, sh.count, sh.already, sh.wait
 	ended, err := sh.ended, sh.err
 	sh.mu.Unlock()
 	if !ended {
@@ -600,6 +609,8 @@ func (u *UI) downloadProgress(gtx layout.Context) layout.Dimensions {
 				s = "Starting yt-dlp..."
 			case d.already:
 				s = "The file was there already."
+			case d.state == dlRunning && d.wait != "":
+				s = d.wait
 			case d.state == dlRunning:
 				s = "Preparing the download..."
 			}
@@ -630,6 +641,15 @@ func (d *download) sizeText() string {
 		t = "~" + t
 	}
 	return fmt.Sprintf("%.1f / %s", float64(p.Done)/(1<<20), t)
+}
+
+// waitText is the status line while yt-dlp pauses for secs seconds.
+func waitText(secs float64, site bool) string {
+	s := fmt.Sprintf("Waiting %d s", int(math.Ceil(secs)))
+	if site {
+		s += " (the site asks for it)"
+	}
+	return s + "..."
 }
 
 func mb(b int64) string { return fmt.Sprintf("%.1f MB", float64(b)/(1<<20)) }

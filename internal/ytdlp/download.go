@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -195,7 +196,13 @@ type Event struct {
 	Item     int       // a playlist's next video starts: its number…
 	Items    int       // …of this many; 0 if none
 	Already  bool      // the file was there from before
+	Wait     float64   // yt-dlp sleeps this many seconds before going on
+	WaitSite bool      // …because the site asks for it (not the user's --sleep-* option)
 }
+
+// reSleep matches yt-dlp's pauses, e.g. "[download] Sleeping 5.00 seconds
+// as required by the site..." or "[youtube] Sleeping 2 seconds ...".
+var reSleep = regexp.MustCompile(`^\[[^\]]+\] Sleeping ([0-9.]+) seconds( as required by the site)?`)
 
 // ParseLine reads one line of yt-dlp's output.
 func ParseLine(line string) Event {
@@ -242,6 +249,10 @@ func ParseLine(line string) Event {
 		}
 	}
 	e.Already = strings.HasPrefix(line, "[download] ") && strings.HasSuffix(line, " has already been downloaded")
+	if m := reSleep.FindStringSubmatch(line); m != nil {
+		e.Wait, _ = strconv.ParseFloat(m[1], 64)
+		e.WaitSite = m[2] != ""
+	}
 	switch {
 	case strings.HasPrefix(line, "[ExtractAudio]"), strings.HasPrefix(line, "[VideoConvertor]"), strings.HasPrefix(line, "[VideoRemuxer]"):
 		e.Phase = "Converting"

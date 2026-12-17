@@ -105,6 +105,25 @@ func TestParseLine(t *testing.T) {
 	}
 }
 
+func TestParseLineSleep(t *testing.T) {
+	for _, c := range []struct {
+		line string
+		wait float64
+		site bool
+	}{
+		{"[download] Sleeping 5.00 seconds as required by the site...", 5, true},
+		{"[download] Sleeping 3.50 seconds ...", 3.5, false},
+		{"[youtube:tab] Sleeping 2 seconds ...", 2, false},
+		{"[download] Destination: Sleeping 5 seconds.mp3", 0, false},
+		{"Sleeping 5 seconds", 0, false},
+	} {
+		e := ParseLine(c.line)
+		if e.Wait != c.wait || e.WaitSite != c.site || e.Line == "" {
+			t.Errorf("%q: %+v", c.line, e)
+		}
+	}
+}
+
 func TestScanLines(t *testing.T) {
 	data := "a\r\nb\rc\nd"
 	var got []string
