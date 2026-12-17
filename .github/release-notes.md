@@ -9,4 +9,4 @@
 
 Windows 10 or 11. **The ARM64 version is experimental:** it is built the same way but not tested on ARM hardware. The x64 version also runs on Windows on ARM. If you try ARM64, please report problems in the [issues](https://github.com/eppic/ytBATCH/issues).
 
-Checksums (SHA-256): `SHA256SUMS.txt`
+Checksums (SHA-256): `SHA256SUMS.txt`. `ytBATCH_@VERSION@.zip` is for the updater of ytBATCH 2.x; you do not need it.
