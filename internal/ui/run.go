@@ -10,9 +10,16 @@ import (
 	"github.com/eppic/ytBATCH/internal/config"
 )
 
-// Run shows the main window and returns when it is closed. mode starts
-// the installer or the uninstaller instead of Home.
-func Run(w *app.Window, mode SetupMode) error {
+// Start is how ytBATCH was started.
+type Start struct {
+	Setup        SetupMode // the installer or the uninstaller instead of Home
+	MigratedFrom string    // a 2.x version whose settings were just taken over; "" if none
+	ReadyFile    string    // after a self-update: the file that tells the old version this one runs
+}
+
+// Run shows the main window and returns when it is closed.
+func Run(w *app.Window, start Start) error {
+	mode := start.Setup
 	u := New(w.Perform)
 	u.wake = w.Invalidate
 	u.UseSettings(config.Path())
@@ -29,6 +36,9 @@ func Run(w *app.Window, mode SetupMode) error {
 		u.StartUpdateCheck()
 	}
 	u.StartSetup(mode)
+	if start.MigratedFrom != "" && mode == SetupNone {
+		u.showMigrated(start.MigratedFrom)
+	}
 
 	// Index the system fonts in the background, so the first frame only
 	// waits for the embedded font.
@@ -88,6 +98,9 @@ func Run(w *app.Window, mode SetupMode) error {
 			if first {
 				first = false
 				traceMark("first frame")
+				if start.ReadyFile != "" {
+					afterUpdate(start.ReadyFile)
+				}
 			}
 		default:
 			platformEvent(e)

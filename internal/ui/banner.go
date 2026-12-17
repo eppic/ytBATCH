@@ -23,9 +23,8 @@ import (
 // check. Only Preferences switches it off for good. It never
 // shows on other screens; a finding waits there until Home comes back.
 //
-// Phase A: the check and the update are made up (fakeCheck, fakeUpdateFor).
-// Phase B puts the background check process and the self-updater behind
-// the same states.
+// The check and the self-update are in update.go. Phase B step 3 adds the
+// tools and the background check process.
 
 type bannerKind int
 
@@ -38,11 +37,7 @@ const (
 	bannerChecking             // a check the user asked for is running
 )
 
-const (
-	toolsBannerFor = 6 * time.Second
-	fakeUpdateFor  = 5 * time.Second         // phase A: the made-up download of the update
-	restartAfter   = 1500 * time.Millisecond // phase A: "restarting" shows this long
-)
+const toolsBannerFor = 6 * time.Second
 
 var (
 	colBannerSub      = color.NRGBA{A: 0xBF}                   // black at 75 %
@@ -64,33 +59,14 @@ type checkResult struct {
 	err     string // why the check failed, or ""
 }
 
-// checkUpdates checks for a newer ytBATCH and updates the tools; n counts
-// the checks of this session. Replaced in tests.
-var checkUpdates = fakeCheck
-
-// fakeCheck stands in for the real check until phase B. Its answers take
-// turns, so all banner states can be tried: a new version, tools updated,
-// no internet, all up to date.
-func fakeCheck(n int) checkResult {
-	time.Sleep(1500 * time.Millisecond)
-	switch n % 4 {
-	case 0:
-		return checkResult{version: "3.0.1"}
-	case 1:
-		return checkResult{tools: "yt-dlp 2026.12.10 · ffmpeg · deno"}
-	case 2:
-		return checkResult{err: "no internet connection"}
-	}
-	return checkResult{}
-}
-
 // banner is the update check's state and the banner's buttons.
 type banner struct {
 	kind    bannerKind
-	version string    // available, updating: the new ytBATCH
-	tools   string    // tools: what was updated
-	err     string    // failed: why
-	since   time.Time // updating: when it started; tools: when Home first showed it
+	version string     // available, updating: the new ytBATCH
+	tools   string     // tools: what was updated
+	err     string     // failed: why
+	since   time.Time  // tools: when Home first showed it
+	upd     *updateRun // updating: the running update
 
 	checking  bool
 	checks    int
@@ -130,9 +106,9 @@ func (u *UI) checkForUpdates(manual bool) {
 	b.checks++
 	ch := make(chan checkResult, 1)
 	b.results = ch
-	wake := u.wake
+	wake, check := u.wake, checkUpdates
 	go func() {
-		ch <- checkUpdates(n)
+		ch <- check(n)
 		if wake != nil {
 			wake()
 		}
@@ -152,12 +128,8 @@ func (u *UI) tickBanner(now time.Time) {
 		default:
 		}
 	}
+	u.tickUpdate()
 	switch b.kind {
-	case bannerUpdating:
-		// Phase B restarts ytBATCH here.
-		if now.Sub(b.since) >= fakeUpdateFor+restartAfter {
-			b.kind = bannerNone
-		}
 	case bannerTools:
 		// The time runs from when Home first showed it (updateBanner).
 		if !b.since.IsZero() && now.Sub(b.since) >= toolsBannerFor {
@@ -229,7 +201,7 @@ func (u *UI) bannerGrid() []event.Tag {
 	case bannerAvailable:
 		return []event.Tag{&b.update, &b.dismiss}
 	case bannerUpdating:
-		if !b.restarting(b.now) {
+		if !b.restarting() {
 			return []event.Tag{&b.stop}
 		}
 	case bannerTools:
@@ -240,10 +212,10 @@ func (u *UI) bannerGrid() []event.Tag {
 	return nil
 }
 
-// restarting reports whether the update is done and ytBATCH restarts; it
-// can no longer be stopped then.
-func (b *banner) restarting(now time.Time) bool {
-	return b.kind == bannerUpdating && now.Sub(b.since) >= fakeUpdateFor
+// restarting reports whether the update is downloaded and ytBATCH
+// restarts; it can no longer be stopped then.
+func (b *banner) restarting() bool {
+	return b.kind == bannerUpdating && b.upd != nil && b.upd.restarting
 }
 
 // updateBanner runs the banner's buttons. A button that had the focus and
@@ -258,19 +230,15 @@ func (u *UI) updateBanner(gtx layout.Context) {
 		do   func()
 	}{
 		{&b.update, bannerAvailable, func() {
-			b.kind, b.since = bannerUpdating, gtx.Now
+			b.kind = bannerUpdating
+			u.startUpdate()
 			// Alt+U (or Enter) is still down, but its release no longer
 			// reaches the banner: without this the box would show it as
 			// held when the update is stopped.
 			u.kb.forget(&b.update)
 		}},
 		{&b.dismiss, bannerAvailable, func() { b.kind = bannerNone }},
-		{&b.stop, bannerUpdating, func() {
-			// Phase B stops the download and keeps the running version.
-			if !b.restarting(gtx.Now) {
-				b.kind = bannerAvailable
-			}
-		}},
+		{&b.stop, bannerUpdating, u.stopUpdate},
 		{&b.retry, bannerFailed, func() { u.checkForUpdates(true) }},
 		{&b.close, bannerNone, func() { b.kind = bannerNone }},
 	} {
@@ -313,14 +281,17 @@ func (u *UI) bannerLook(gtx layout.Context) bannerLook {
 		return bannerLook{title: "Update available", text: "ytBATCH " + b.version + " · restarts when done",
 			buttons: []layout.Widget{u.bannerUpdateBox, u.bannerDismiss}}
 	case bannerUpdating:
-		p := min(float32(gtx.Now.Sub(b.since))/float32(fakeUpdateFor), 1)
+		var p float32
+		if b.upd != nil {
+			p = b.upd.progress()
+		}
 		text := fmt.Sprintf("%s · %d%%", b.version, int(p*100))
-		if p >= 1 {
+		if b.restarting() {
 			text = b.version + " · restarting"
 		}
 		lk := bannerLook{title: "Updating ytBATCH…", text: text,
 			buttons: []layout.Widget{func(gtx layout.Context) layout.Dimensions { return u.bannerProgress(gtx, p) }}}
-		if p < 1 {
+		if !b.restarting() {
 			lk.buttons = append(lk.buttons, u.bannerClose(&b.stop, 32, 12, false))
 		}
 		return lk

@@ -14,6 +14,8 @@ func setRestoreWindow(config.Window, bool, bool) {}
 
 func closedWindow() (config.Window, bool) { return config.Window{}, false }
 
+func currentWindow() (config.Window, bool) { return config.Window{}, false }
+
 // Title and minimum size go through Window.Option.
 
 func setWindowTitle(string) bool { return false }
