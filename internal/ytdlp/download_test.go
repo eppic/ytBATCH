@@ -23,7 +23,7 @@ func TestDownloadArgs(t *testing.T) {
 	a := o.DownloadArgs(Request{Link: "L", Audio: true, Format: "mp3", EmbedThumbnail: true, Dir: "D", Subfolders: true, Custom: `--foo "a b"`})
 	for _, w := range [][]string{
 		{"-x", "--audio-format", "mp3", "--embed-thumbnail"},
-		{"--no-playlist"},
+		{"--no-playlist", "--break-match-filters", "!playlist_index"},
 		{"-P", "D", "-o", Template(true)},
 		{"--foo", "a b", "--", "L"},
 	} {
@@ -39,7 +39,7 @@ func TestDownloadArgs(t *testing.T) {
 		t.Fatal(err)
 	}
 	a = o.DownloadArgs(Request{Link: "L", Audio: true, Format: "wav", EmbedThumbnail: true, Playlist: true, Subs: true})
-	if !has(a, "--config-locations", conf) || has(a, "--embed-thumbnail") || !has(a, "--yes-playlist") || !has(a, "--write-subs") {
+	if !has(a, "--config-locations", conf) || has(a, "--embed-thumbnail") || !has(a, "--yes-playlist") || !has(a, "--write-subs") || has(a, "--break-match-filters") {
 		t.Errorf("wav args %q", a)
 	}
 	if a := o.DownloadArgs(Request{Link: "L", Audio: true, Format: "source"}); !has(a, "--audio-format", "best") {
@@ -158,6 +158,10 @@ func TestDownloadStopsPlaylistWhenOff(t *testing.T) {
 		"[youtube:tab] Extracting URL: https://www.youtube.com/playlist?list=PL1",
 		"[download] Downloading playlist: Short Test Videos",
 		"[download] Downloading item 1 of 12")
+	filtered := fakeYtdlp(t,
+		"[youtube:tab] Playlist X: Downloading 12 items of 12",
+		"[download] Short Test Video 1 At 5 Seconds does not pass filter (!playlist_index), skipping ..",
+		"[info] Encountered a video that did not match filter, stopping due to --break-match-filter")
 	video := fakeYtdlp(t,
 		"[youtube:tab] Downloading just the video abc because of --no-playlist",
 		"[youtube] abc: Downloading webpage")
@@ -171,6 +175,11 @@ func TestDownloadStopsPlaylistWhenOff(t *testing.T) {
 	t.Setenv("FAKE_WAIT", "3")
 	if err, took := run(playlist, false); !errors.Is(err, ErrPlaylist) || took > 2*time.Second {
 		t.Fatalf("Playlist off: %v after %v", err, took)
+	}
+	// If yt-dlp words "Downloading playlist" differently, its filter
+	// still stops it, and that is recognized too.
+	if err, took := run(filtered, false); !errors.Is(err, ErrPlaylist) || took > 2*time.Second {
+		t.Fatalf("filtered: %v after %v", err, took)
 	}
 	t.Setenv("FAKE_WAIT", "0")
 	if err, _ := run(playlist, true); err != nil {

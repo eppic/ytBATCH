@@ -92,7 +92,10 @@ func (o Options) DownloadArgs(r Request) []string {
 	if r.Playlist {
 		a = append(a, "--yes-playlist")
 	} else {
-		a = append(a, "--no-playlist")
+		// --no-playlist only picks the video of "watch?v=…&list=…". The
+		// filter makes yt-dlp stop by itself at a playlist's first entry,
+		// before it downloads anything (see startsPlaylist).
+		a = append(a, "--no-playlist", "--break-match-filters", noPlaylistFilter)
 	}
 	if r.Subs {
 		a = append(a, "--write-subs")
@@ -263,13 +266,22 @@ func na(s string) string {
 // was stopped before it downloaded anything.
 var ErrPlaylist = errors.New("the link is a playlist and Playlist is off")
 
+// noPlaylistFilter rejects every entry of a playlist: only they have a
+// playlist_index. A single video, also the one --no-playlist picks from
+// "watch?v=…&list=…", has none.
+const noPlaylistFilter = "!playlist_index"
+
 // startsPlaylist reports whether yt-dlp's line says that it goes through a
-// playlist (also a channel, an album, or a post with several videos).
-// --no-playlist only picks the video of a link that has one as well
-// ("watch?v=…&list=…"); a link to just the playlist still gets all of it.
+// playlist (also a channel, an album, or a post with several videos), or
+// that noPlaylistFilter stopped it. --no-playlist only picks the video of a
+// link that has one as well ("watch?v=…&list=…"); a link to just the
+// playlist still gets all of it. ytBATCH stops yt-dlp at the first line;
+// the filter is the safety net in case yt-dlp words that line differently
+// one day: then it still downloads nothing (and exits with 101).
 func startsPlaylist(line string) bool {
 	return strings.HasPrefix(line, "[download] Downloading playlist: ") ||
-		strings.HasPrefix(line, "[download] Downloading multi_video: ")
+		strings.HasPrefix(line, "[download] Downloading multi_video: ") ||
+		strings.Contains(line, " does not pass filter ("+noPlaylistFilter+")")
 }
 
 // Download runs yt-dlp for r and reports each line to emit. It returns
