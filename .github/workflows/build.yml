@@ -1,0 +1,117 @@
+# Tests, builds the Windows exes (x64 and ARM64) and packs the release
+# assets. A tag like 3.0.0 also creates a draft release with them; it is
+# published by hand. Only then may bin/versionnumber.info on main change,
+# or 2.x installs try to update to a release that is not there yet.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['[0-9]*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GO_VERSION: '1.27' # the newest 1.27.x; keep in step with go.mod
+
+jobs:
+  test-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+      - name: Install Gio's Linux libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc pkg-config \
+            libwayland-dev libx11-dev libx11-xcb-dev libxkbcommon-x11-dev \
+            libgles2-mesa-dev libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+      - run: go vet ./...
+      - run: go test ./...
+
+  build:
+    needs: [test-linux, test-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          check-latest: true
+      - name: Install llvm-windres
+        run: |
+          if ! command -v llvm-windres && ! ls /usr/bin/llvm-windres-* /usr/lib/llvm-*/bin/llvm-windres 2>/dev/null; then
+            sudo apt-get update && sudo apt-get install -y --no-install-recommends llvm
+          fi
+      - name: Version
+        id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            v=$GITHUB_REF_NAME
+            # Plain numbers like the 2.x tags (no "v"): the old updater
+            # downloads releases/download/<tag>/ytBATCH_<tag>.zip.
+            if ! [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+              echo "::error::tag $v is not a version like 3.0.0 or 3.0.0-beta.1"
+              exit 1
+            fi
+          else
+            v=3.0.0-dev
+          fi
+          echo "version=$v" >>"$GITHUB_OUTPUT"
+      - name: Build
+        run: scripts/build.sh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+      - name: Pack the release assets
+        run: scripts/package.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ytBATCH-${{ steps.version.outputs.version }}
+          path: dist/release/
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: ytBATCH-${{ github.ref_name }}
+          path: dist/release/
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sed "s/@VERSION@/$TAG/g" .github/release-notes.md >notes.md
+          pre=""
+          [[ $TAG == *-* ]] && pre=--prerelease
+          gh release create "$TAG" --draft $pre --verify-tag \
+            --title "ytBATCH $TAG" --notes-file notes.md dist/release/*
