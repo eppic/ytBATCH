@@ -331,7 +331,7 @@ func fixShortcuts(r *Result, root string) {
 	for _, place := range shortcut.Places() {
 		lnk := filepath.Join(place, "ytBATCH.lnk")
 		l, err := shortcut.Read(lnk)
-		if err != nil || !strings.EqualFold(filepath.Clean(l.Target), bat) {
+		if err != nil || !sameFile(l.Target, bat) {
 			continue
 		}
 		if err := shortcut.Write(lnk, shortcut.Link{Target: exe, Dir: root}); err != nil {
@@ -340,6 +340,16 @@ func fixShortcuts(r *Result, root string) {
 		}
 		r.logf("shortcut %s now starts ytBATCH.exe", lnk)
 	}
+}
+
+// sameFile also matches a path in another form (short 8.3 names, case).
+func sameFile(a, b string) bool {
+	if strings.EqualFold(filepath.Clean(a), filepath.Clean(b)) {
+		return true
+	}
+	fa, err1 := os.Stat(a)
+	fb, err2 := os.Stat(b)
+	return err1 == nil && err2 == nil && os.SameFile(fa, fb)
 }
 
 func remove(r *Result, p string) {
