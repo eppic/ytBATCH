@@ -178,7 +178,7 @@ func (u *UI) showMigrated(from string) {
 	home := func() { u.show(scrHome) }
 	text := []string{
 		"ytBATCH was updated from " + from + " to " + version.Version + ". It is a new program now, but works as before: paste a link, pick Audio or Video.",
-		"Your settings, cookies and download history were taken over.",
+		"Your settings and files from the old version were taken over.",
 		"The queue is not part of 3.0 yet. It comes back soon.",
 	}
 	if from == "" {
