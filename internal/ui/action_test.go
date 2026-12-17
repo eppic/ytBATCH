@@ -203,23 +203,26 @@ func actionHeight(u *UI, w int, metric unit.Metric) int {
 // The minimum window size shows the whole action menu, with all lines that
 // can appear, at every zoom level and display scale.
 func TestMinSizeFitsAction(t *testing.T) {
-	u := New(func(system.Action) {})
-	u.openAction(testLink)
-	u.action.subsOn = true
-	u.action.customOpts = "--embed-chapters --sponsorblock-remove all"
-	for _, scale := range []float32{1, 1.25, 1.5, 1.75, 2} {
-		for lvl := -zoomDefault; lvl < len(zoomLevels)-zoomDefault; lvl++ {
-			u.zoom.level = lvl
-			mw, mh := u.MinSize()
-			px := func(dp unit.Dp) int { return int(math.Round(float64(float32(dp) * scale))) }
-			w, h := px(mw), px(mh)-px(titleBarHeight)
-			f := u.zoom.factor()
-			need := actionHeight(u, w, unit.Metric{PxPerDp: scale * f, PxPerSp: scale * f})
-			if need > h {
-				t.Errorf("scale %.2f, zoom %.0f %%: the action menu needs %d px, the minimum window has %d", scale, f*100, need, h)
-			}
-			if lvl == 0 && scale == 1 {
-				t.Logf("the action menu needs %d of %d dp", need, h)
+	for _, iso := range []bool{false, true} {
+		u := New(func(system.Action) {})
+		u.isoEnter = iso
+		u.openAction(testLink)
+		u.action.subsOn = true
+		u.action.customOpts = "--embed-chapters --sponsorblock-remove all"
+		for _, scale := range []float32{1, 1.25, 1.5, 1.75, 2} {
+			for lvl := -zoomDefault; lvl < len(zoomLevels)-zoomDefault; lvl++ {
+				u.zoom.level = lvl
+				mw, mh := u.MinSize()
+				px := func(dp unit.Dp) int { return int(math.Round(float64(float32(dp) * scale))) }
+				w, h := px(mw), px(mh)-px(titleBarHeight)
+				f := u.zoom.factor()
+				need := actionHeight(u, w, unit.Metric{PxPerDp: scale * f, PxPerSp: scale * f})
+				if need > h {
+					t.Errorf("ISO %v, scale %.2f, zoom %.0f %%: the action menu needs %d px, the minimum window has %d", iso, scale, f*100, need, h)
+				}
+				if lvl == 0 && scale == 1 {
+					t.Logf("ISO %v: the action menu needs %d of %d dp", iso, need, h)
+				}
 			}
 		}
 	}

@@ -45,6 +45,7 @@ type uiHarness struct {
 func newUIHarness(t *testing.T) *uiHarness {
 	h := &uiHarness{t: t, now: time.Unix(1000, 0)}
 	h.u = New(func(a system.Action) { h.actions = append(h.actions, a) })
+	h.u.isoEnter = false // positions in the tests must not depend on the locale
 	oldFolder, oldFile, oldURL := openFolder, openFile, openURL
 	openFolder = func(dir string) { h.opened = append(h.opened, dir) }
 	openFile = func(path, _ string) { h.opened = append(h.opened, path) }
