@@ -40,6 +40,9 @@ type uiHarness struct {
 	fetches   atomic.Int32 // runs of yt-dlp
 
 	answer atomic.Pointer[checkResult] // what the update check finds
+
+	updDownload chan error // ends the update's download with this
+	updRestart  chan error // ends the update's restart with this
 }
 
 func newUIHarness(t *testing.T) *uiHarness {
@@ -54,6 +57,7 @@ func newUIHarness(t *testing.T) *uiHarness {
 	h.fakeFormats(t)
 	h.fakeDownload(t)
 	h.fakeCheck(t)
+	h.fakeUpdate(t)
 	// A cookies.txt, so Cookies can be switched on.
 	cookies := filepath.Join(t.TempDir(), "cookies.txt")
 	if err := os.WriteFile(cookies, nil, 0o644); err != nil {

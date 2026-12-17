@@ -87,19 +87,34 @@ func restoreWindow(hwnd uintptr) {
 
 // saveClosedWindow notes the window state while the window is destroyed.
 func saveClosedWindow(hwnd uintptr) {
+	closedWin, closedOK = placement(hwnd)
+}
+
+// currentWindow is the window state now, e.g. before an update restarts
+// ytBATCH.
+func currentWindow() (config.Window, bool) {
+	winMu.Lock()
+	hwnd := winHWND
+	winMu.Unlock()
+	if hwnd == 0 {
+		return config.Window{}, false
+	}
+	return placement(hwnd)
+}
+
+func placement(hwnd uintptr) (config.Window, bool) {
 	var wp windowPlacement
 	wp.length = uint32(unsafe.Sizeof(wp))
 	if ok, _, _ := procGetWindowPlacement.Call(hwnd, uintptr(unsafe.Pointer(&wp))); ok == 0 {
-		return
+		return config.Window{}, false
 	}
 	r := wp.normal
-	closedWin = config.Window{
+	return config.Window{
 		X: int(r.left), Y: int(r.top),
 		Width: int(r.right - r.left), Height: int(r.bottom - r.top),
 		Maximized: wp.showCmd == swShowMaximized ||
 			(wp.showCmd == swShowMinimized && wp.flags&wpfRestoreToMaximized != 0),
-	}
-	closedOK = true
+	}, true
 }
 
 // Title and minimum size go to the window directly, not through Gio's

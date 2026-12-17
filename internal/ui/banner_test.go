@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"context"
+	"errors"
 	"image"
 	"math"
 	"strings"
@@ -8,6 +10,8 @@ import (
 	"time"
 
 	"gioui.org/io/key"
+	"gioui.org/io/system"
+	"gioui.org/layout"
 )
 
 // fakeCheck makes the update check answer with h.answer at once.
@@ -36,6 +40,37 @@ func (h *uiHarness) waitCheck() {
 	for h.u.banner.checking {
 		if time.Now().After(deadline) {
 			h.t.Fatal("the update check did not end")
+		}
+		time.Sleep(time.Millisecond)
+		h.frame()
+	}
+}
+
+// fakeUpdate makes the self-update wait for h.updDownload and
+// h.updRestart; the download reports half done.
+func (h *uiHarness) fakeUpdate(t *testing.T) {
+	h.updDownload, h.updRestart = make(chan error, 1), make(chan error, 1)
+	oldDL, oldRS := downloadUpdate, restartUpdate
+	downloadUpdate = func(ctx context.Context, ver string, progress func(done, total int64)) error {
+		progress(50, 100)
+		select {
+		case err := <-h.updDownload:
+			return err
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	restartUpdate = func() error { return <-h.updRestart }
+	t.Cleanup(func() { downloadUpdate, restartUpdate = oldDL, oldRS })
+}
+
+// waitFor draws frames until ok holds.
+func (h *uiHarness) waitFor(what string, ok func() bool) {
+	h.t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for !ok() {
+		if time.Now().After(deadline) {
+			h.t.Fatalf("waited in vain for: %s", what)
 		}
 		time.Sleep(time.Millisecond)
 		h.frame()
@@ -78,11 +113,41 @@ func TestBannerUpdateNeedsHold(t *testing.T) {
 		t.Fatalf("held Alt+U: banner %v", h.u.banner.kind)
 	}
 	h.queue(key.Event{Name: "U", Modifiers: key.ModAlt, State: key.Release})
-	// The made-up update ends; phase B restarts here.
-	h.now = h.now.Add(fakeUpdateFor + restartAfter)
-	h.frame()
-	if h.u.banner.kind != bannerNone {
-		t.Fatalf("after the update: banner %v", h.u.banner.kind)
+	if got := h.u.bannerLook(layout.Context{}).text; got != "3.0.1 · 50%" {
+		t.Errorf("while downloading: %q", got)
+	}
+	// Downloaded: it restarts, and once the new version runs, it closes.
+	h.updDownload <- nil
+	h.waitFor("restarting", h.u.banner.restarting)
+	if got := h.u.bannerLook(layout.Context{}).text; got != "3.0.1 · restarting" {
+		t.Errorf("while restarting: %q", got)
+	}
+	h.updRestart <- nil
+	h.waitFor("the window closes", func() bool { return len(h.actions) > 0 })
+	if h.actions[0] != system.ActionClose {
+		t.Errorf("actions %v", h.actions)
+	}
+}
+
+// A failed download or restart keeps the running version and says why.
+func TestBannerUpdateFails(t *testing.T) {
+	h := newUIHarness(t)
+	h.u.st.s.HoldSeconds = 0
+	h.check(checkResult{version: "3.0.1"}, false)
+	h.altTap("U")
+	h.updDownload <- errors.New("SHA256SUMS.txt has no ytBATCH-Setup-x64.exe")
+	h.waitFor("the failed banner", func() bool { return h.u.banner.kind == bannerFailed })
+	if !strings.Contains(h.u.banner.err, "SHA256SUMS.txt") {
+		t.Errorf("err %q", h.u.banner.err)
+	}
+	h.check(checkResult{version: "3.0.1"}, true)
+	h.altTap("U")
+	h.updDownload <- nil
+	h.waitFor("restarting", h.u.banner.restarting)
+	h.updRestart <- errors.New("the new version did not start")
+	h.waitFor("the failed banner", func() bool { return h.u.banner.kind == bannerFailed })
+	if !strings.Contains(h.u.banner.err, "did not start") || len(h.actions) != 0 {
+		t.Errorf("err %q, actions %v", h.u.banner.err, h.actions)
 	}
 }
 
@@ -175,7 +240,6 @@ func TestBannerStopUpdate(t *testing.T) {
 	if !h.focused(&h.u.banner.stop) {
 		t.Fatal("↓ did not reach ×")
 	}
-	h.now = h.now.Add(fakeUpdateFor / 2)
 	h.tap(key.NameReturn, 0)
 	if h.u.banner.kind != bannerAvailable {
 		t.Fatalf("after ×: banner %v", h.u.banner.kind)
@@ -194,8 +258,8 @@ func TestBannerStopUpdate(t *testing.T) {
 	// Once it restarts, there is no × any more.
 	h.altTap("U")
 	h.frame()
-	h.now = h.now.Add(fakeUpdateFor)
-	h.frame()
+	h.updDownload <- nil
+	h.waitFor("restarting", h.u.banner.restarting)
 	if g := h.u.bannerGrid(); len(g) != 0 {
 		t.Fatalf("restarting: grid %v, banner %v", g, h.u.banner.kind)
 	}
@@ -338,5 +402,29 @@ func TestMinSizeFitsHomeWithBanner(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// After the update from 2.x a notice says what changed; C, Enter or Esc
+// go on to Home.
+func TestMigratedNotice(t *testing.T) {
+	for _, k := range []key.Name{"C", key.NameReturn, key.NameEscape} {
+		h := newUIHarness(t)
+		h.u.showMigrated("2.9.3")
+		if h.u.cur != scrMenu || !strings.Contains(strings.Join(h.u.menu.text, " "), "queue") {
+			t.Fatalf("notice: screen %v, text %q", h.u.cur, h.u.menu.text)
+		}
+		h.frame()
+		h.tap(k, 0)
+		if h.u.cur != scrHome {
+			t.Errorf("%s: screen %v", k, h.u.cur)
+		}
+	}
+	h := newUIHarness(t)
+	h.u.showMigrated("2.9.3")
+	h.frame()
+	h.tap("N", 0)
+	if h.u.cur != scrHome || len(h.opened) != 1 || !strings.Contains(h.opened[0], "/releases/tag/") {
+		t.Errorf("N: screen %v, opened %v", h.u.cur, h.opened)
 	}
 }

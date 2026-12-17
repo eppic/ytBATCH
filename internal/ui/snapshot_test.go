@@ -380,6 +380,8 @@ func TestA9Sheet(t *testing.T) {
 			u.openCustomOptions()
 		}},
 		{"a9-output-path", 880, 600, func(u *UI) { u.openOutputPath() }},
+		{"b2-migrated", 880, 600, func(u *UI) { u.showMigrated("2.9.3") }},
+		{"b2-migrated-small", 560, 575, func(u *UI) { u.showMigrated("2.9.3") }},
 		{"a9-install", 880, 600, func(u *UI) {
 			u.StartSetup(SetupInstall)
 			u.setup.start = time.Now().Add(-2200 * time.Millisecond) // yt-dlp at about half
